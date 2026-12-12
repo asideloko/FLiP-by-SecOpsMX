@@ -1,14 +1,14 @@
 # Construcción de FLiP
 
-Esta guía describe el procedimiento para construir FLiP desde el código fuente.
+Esta guía describe cómo construir FLiP desde el código fuente.
 
 ## Requisitos
 
 - JDK 17.
 - Node.js y npm.
-- Android SDK correctamente configurado.
+- Android SDK.
 - Android SDK Platform 35.
-- Herramientas de compilación Android compatibles con la configuración Gradle del proyecto.
+- Android Build Tools 35.0.0.
 
 Comprueba las herramientas disponibles:
 
@@ -23,11 +23,11 @@ Desde la raíz del repositorio:
     cd android
     ./gradlew assembleDebug
 
-Gradle ejecuta automáticamente las tareas configuradas en el proyecto:
+Gradle ejecuta automáticamente:
 
 1. Instala las dependencias web mediante `npm ci`.
 2. Construye la interfaz web mediante Vite.
-3. Sincroniza el contenido de `web/dist/` con los recursos Android.
+3. Sincroniza `web/dist/` con los recursos Android.
 4. Construye la aplicación Android.
 
 El APK resultante se encuentra en:
@@ -36,7 +36,7 @@ El APK resultante se encuentra en:
 
 ## Construcción web independiente
 
-Para generar únicamente los recursos web:
+Desde la raíz del repositorio:
 
     cd web
     npm ci
@@ -44,18 +44,38 @@ Para generar únicamente los recursos web:
 
 Los archivos generados se encuentran en `web/dist/`.
 
-## Construcción Release
+## Construcción Release local
 
-Desde el directorio raíz:
+Desde la raíz del repositorio:
 
     cd android
     ./gradlew assembleRelease
 
-El APK generado por la configuración actual se encuentra en:
+Sin las variables de firma configuradas, Gradle genera un APK sin firmar. Este archivo no debe distribuirse como versión oficial.
 
-    android/app/build/outputs/apk/release/app-release-unsigned.apk
+Para firmar localmente se deben proporcionar las siguientes variables de entorno:
 
-Este APK no está firmado y no debe considerarse listo para distribución pública.
+- `FLIP_KEYSTORE_PATH`
+- `FLIP_KEYSTORE_PASSWORD`
+- `FLIP_KEY_ALIAS`
+- `FLIP_KEY_PASSWORD`
+
+La keystore y sus contraseñas deben mantenerse fuera del repositorio.
+
+## Publicación oficial
+
+Las versiones oficiales se construyen mediante GitHub Actions al publicar un tag `v*`.
+
+El flujo de publicación requiere estos GitHub Actions Secrets:
+
+- `FLIP_KEYSTORE_BASE64`
+- `FLIP_KEYSTORE_PASSWORD`
+- `FLIP_KEY_ALIAS`
+- `FLIP_KEY_PASSWORD`
+
+La acción comprueba la firma del APK antes de adjuntarlo al GitHub Release.
+
+La keystore privada nunca debe incorporarse al repositorio.
 
 ## Construcción desde Termux
 
@@ -75,4 +95,4 @@ Los siguientes directorios se generan durante el desarrollo y la construcción:
 
 No es necesario incluirlos en el repositorio.
 
-Los documentos legales originales de los recursos web se mantienen en `web/public/legal/`. La tarea Gradle de sincronización integra los recursos generados en `android/app/src/main/assets/`.
+Los documentos legales originales de los recursos web se mantienen en `web/public/legal/`. La tarea Gradle de sincronización integra los recursos generados en los recursos Android.

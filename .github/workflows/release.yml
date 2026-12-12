@@ -1,0 +1,119 @@
+name: FLiP Android Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flip-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build signed APK
+    runs-on: ubuntu-latest
+
+    env:
+      FLIP_KEYSTORE_BASE64: ${{ secrets.FLIP_KEYSTORE_BASE64 }}
+      FLIP_KEYSTORE_PASSWORD: ${{ secrets.FLIP_KEYSTORE_PASSWORD }}
+      FLIP_KEY_ALIAS: ${{ secrets.FLIP_KEY_ALIAS }}
+      FLIP_KEY_PASSWORD: ${{ secrets.FLIP_KEY_PASSWORD }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Validate signing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for name in \
+            FLIP_KEYSTORE_BASE64 \
+            FLIP_KEYSTORE_PASSWORD \
+            FLIP_KEY_ALIAS \
+            FLIP_KEY_PASSWORD
+          do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required GitHub secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Prepare private signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          KEYSTORE="$RUNNER_TEMP/FLiP-release.jks"
+
+          printf '%s' "$FLIP_KEYSTORE_BASE64" \
+            | base64 --decode > "$KEYSTORE"
+
+          chmod 600 "$KEYSTORE"
+
+          if [ ! -s "$KEYSTORE" ]; then
+            echo "Keystore file is empty."
+            exit 1
+          fi
+
+          echo "FLIP_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build signed release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon clean assembleRelease
+
+      - name: Verify APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+
+          if [ ! -s "$APK" ]; then
+            echo "Signed APK was not generated."
+            exit 1
+          fi
+
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+
+          cp "$APK" "FLiP-${GITHUB_REF_NAME}.apk"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: FLiP ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: FLiP-${{ github.ref_name }}.apk

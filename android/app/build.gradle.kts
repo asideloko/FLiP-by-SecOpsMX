@@ -37,6 +37,18 @@ tasks.named("preBuild").configure {
     dependsOn(packageWebAssets)
 }
 
+val signingStorePath = System.getenv("FLIP_KEYSTORE_PATH")
+val signingStorePassword = System.getenv("FLIP_KEYSTORE_PASSWORD")
+val signingKeyAlias = System.getenv("FLIP_KEY_ALIAS")
+val signingKeyPassword = System.getenv("FLIP_KEY_PASSWORD")
+
+val releaseSigningConfigured = listOf(
+    signingStorePath,
+    signingStorePassword,
+    signingKeyAlias,
+    signingKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.secopsmx.flip"
     compileSdk = 35
@@ -46,7 +58,7 @@ android {
         minSdk = 23
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
     }
 
     compileOptions {
@@ -54,9 +66,24 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = file(signingStorePath!!)
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 }
