@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <title>Flipbook PDF</title>
+</head>
+<body>
+  <main class="app-shell">
+
+    <header class="topbar">
+      <button id="openButton" class="open-button" type="button" aria-label="Abrir PDF">＋</button>
+      <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden>
+    </header>
+
+    <section id="welcome" class="welcome-panel">
+      <button id="welcomeOpenButton" class="welcome-button" type="button">
+        Abrir PDF
+      </button>
+    </section>
+
+    <section id="reader" class="reader" hidden>
+
+      <div class="document-heading">
+        <h2 id="documentName">Documento PDF</h2>
+        <button id="changeFileButton" type="button">Cambiar PDF</button>
+      </div>
+
+      <div class="book-stage">
+        <div id="book" class="book">
+
+          <div class="paper under-page">
+            <canvas id="underCanvas"></canvas>
+          </div>
+
+          <div id="turnPage" class="paper turn-page">
+            <canvas id="pageCanvas"></canvas>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="prevButton" type="button" aria-label="Anterior">‹</button>
+
+        <div class="page-status">
+          <span id="pageNumber">1</span>
+          <span>/</span>
+          <span id="pageCount">0</span>
+        </div>
+
+        <button id="nextButton" type="button" aria-label="Siguiente">›</button>
+      </div>
+
+    </section>
+
+    <div id="message" role="status" aria-live="polite"></div>
+
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
