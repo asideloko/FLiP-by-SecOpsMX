@@ -6,7 +6,7 @@
 
 ### Lector interactivo de documentos PDF para Android
 
-Una experiencia de lectura inspirada en el paso de las páginas de un libro.
+Por una lectura fluida 
 
 [Descargar FLiP](https://github.com/asideloko/FLiP-by-SecOpsMX/releases/latest)
 ·
@@ -20,13 +20,13 @@ Una experiencia de lectura inspirada en el paso de las páginas de un libro.
 
 ## Acerca del proyecto
 
-**FLiP** es una aplicación para Android desarrollada por **SecOpsMx - G.C.M.**, concebida para ofrecer una forma visual e interactiva de leer documentos PDF.
+**FLiP** es una aplicación para Android desarrollada por **SecOpsMx - G.C.M.**, enfocada en ofrecer una forma visual, interactiva, local, sin límites para PDF.
 
-Su característica principal es la transición animada entre páginas, inspirada en el movimiento de las hojas de un libro físico.
+Ofrece una sencilla, pero moderna experiencia de interactuar con archivos PDF desde tu almacenamiento, disfrutar un buen libro o un artículo de cualquier tipo. 
 
 La aplicación integra una interfaz web dentro de un entorno Android nativo, combinando las capacidades de Android con herramientas para interpretar y mostrar documentos PDF.
 
-FLiP tiene un propósito concreto: abrir, visualizar y recorrer documentos PDF.
+FLiP tiene un propósito concreto: abrir, visualizar y recorrer documentos PDF, de manera interactiva integrando animaciones de lectura.
 
 ## Características
 
