@@ -27,33 +27,67 @@
         <button id="changeFileButton" type="button">Cambiar PDF</button>
       </div>
 
-      <div class="book-stage">
-        <div id="book" class="book">
+      <!-- Área de lectura. En vertical termina encima de los botones;
+           en horizontal ocupa toda la pantalla. -->
+      <div id="stage" class="book-stage">
+        <div id="zoomLayer" class="zoom-layer">
+          <div id="book" class="book">
 
-          <div class="paper under-page">
-            <canvas id="underCanvas"></canvas>
+            <!-- Páginas de destino (se ven al levantar la hoja). -->
+            <div id="underL" class="paper under-page under-left" hidden><canvas></canvas></div>
+            <div id="underR" class="paper under-page under-right"><canvas></canvas></div>
+
+            <!-- Hojas visibles. La derecha es la única en modo una página. -->
+            <div id="leafL" class="paper turn-page leaf-left" hidden><canvas></canvas></div>
+            <div id="leafR" class="paper turn-page leaf-right"><canvas></canvas></div>
+
           </div>
-
-          <div id="turnPage" class="paper turn-page">
-            <canvas id="pageCanvas"></canvas>
-          </div>
-
         </div>
       </div>
 
-      <div class="controls">
-        <button id="prevButton" type="button" aria-label="Anterior">‹</button>
+      <div id="controlsBar" class="controls-bar">
 
-        <div class="page-status">
-          <span id="pageNumber">1</span>
-          <span>/</span>
-          <span id="pageCount">0</span>
+        <div class="zoom-controls">
+          <button id="zoomOutButton" type="button" aria-label="Reducir zoom">−</button>
+          <span id="zoomValue" class="zoom-value">100%</span>
+          <button id="zoomInButton" type="button" aria-label="Aumentar zoom">+</button>
+          <button id="zoomResetButton" type="button" aria-label="Restablecer zoom">↺</button>
         </div>
 
-        <button id="nextButton" type="button" aria-label="Siguiente">›</button>
+        <div class="controls">
+          <button id="prevButton" type="button" aria-label="Anterior">‹</button>
+
+          <button id="pageButton" class="page-status" type="button"
+                  aria-label="Ir a una página">
+            <span id="pageNumber">1</span>
+            <span class="sep">/</span>
+            <span id="pageCount">0</span>
+          </button>
+
+          <button id="nextButton" type="button" aria-label="Siguiente">›</button>
+        </div>
+
       </div>
 
     </section>
+
+    <!-- Salto directo a una página. -->
+    <div id="jumpOverlay" class="jump-overlay" hidden role="dialog"
+         aria-modal="true" aria-labelledby="jumpTitle">
+      <div class="jump-dialog">
+        <label id="jumpTitle" for="jumpInput">Ir a la página</label>
+        <div class="jump-row">
+          <input id="jumpInput" type="text" inputmode="numeric"
+                 pattern="[0-9]*" autocomplete="off" enterkeyhint="go">
+          <span id="jumpTotal" class="jump-total"></span>
+        </div>
+        <p id="jumpError" class="jump-error" hidden></p>
+        <div class="jump-actions">
+          <button id="jumpCancel" type="button">Cancelar</button>
+          <button id="jumpGo" type="button" class="primary">Ir</button>
+        </div>
+      </div>
+    </div>
 
     <div id="message" role="status" aria-live="polite"></div>
 

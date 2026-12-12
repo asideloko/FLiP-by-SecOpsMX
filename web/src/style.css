@@ -31,6 +31,11 @@ button {
 }
 
 .app-shell {
+  /* Vertical: el área de lectura termina antes de la barra superior y de
+     los botones, para que nada se superponga a la página. */
+  --top-reserve: calc(env(safe-area-inset-top, 0px) + 62px);
+  --bottom-reserve: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 126px);
+
   position: fixed;
   inset: 0;
   width: 100%;
@@ -40,6 +45,14 @@ button {
   background: #111111;
   isolation: isolate;
 }
+
+/* Horizontal: la página usa toda la pantalla y los botones flotan encima. */
+.app-shell.landscape {
+  --top-reserve: 0px;
+  --bottom-reserve: 0px;
+}
+
+/* ---------- Barra superior ---------- */
 
 .topbar {
   position: absolute;
@@ -65,6 +78,8 @@ button {
   background: #5B14CC;
 }
 
+/* ---------- Pantalla de bienvenida ---------- */
+
 .welcome-panel {
   position: absolute;
   inset: 0;
@@ -82,6 +97,8 @@ button {
   font-weight: 650;
 }
 
+/* ---------- Lector ---------- */
+
 .reader {
   position: absolute;
   inset: 0;
@@ -96,39 +113,63 @@ button {
 
 .book-stage {
   position: absolute;
-  inset: 0;
+  top: var(--top-reserve);
+  bottom: var(--bottom-reserve);
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  background: #111111;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: opacity .12s ease;
+}
+
+.app-shell.landscape .book-stage {
+  left: env(safe-area-inset-left, 0px);
+  right: env(safe-area-inset-right, 0px);
+}
+
+.book-stage.fading {
+  opacity: 0;
+}
+
+/* Capa que recibe el zoom (lupa) y el desplazamiento. */
+.zoom-layer {
+  position: absolute;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.zoom-layer.smooth {
+  transition: transform .2s ease-out;
+}
+
+.book {
+  position: relative;
   width: 100%;
   height: 100%;
   perspective: 2200px;
   perspective-origin: 50% 50%;
-  background: #111111;
-}
-
-.book {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   transform-style: preserve-3d;
-  background: #111111;
 }
 
-/* El fondo del contenedor es oscuro.
-   Solo el contenido real del canvas representa la hoja blanca. */
+/* El fondo de la interfaz es oscuro; solo el canvas es la hoja blanca. */
 .paper {
   position: absolute;
-  inset: 0;
+  top: 0;
   overflow: hidden;
-  background: #111111;
-  box-shadow: none;
+  background: transparent;
 }
 
 .paper canvas {
+  position: absolute;
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: transparent;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  background: #ffffff;
 }
 
 .under-page {
@@ -144,8 +185,6 @@ button {
 }
 
 .turn-page canvas {
-  position: absolute;
-  inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
@@ -167,6 +206,12 @@ button {
   transform: rotateY(180deg);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+}
+
+/* La hoja que gira siempre queda por encima de la otra. */
+.turn-page.turn-next,
+.turn-page.turn-prev {
+  z-index: 4;
 }
 
 .turn-page.turn-next {
@@ -229,91 +274,29 @@ button {
   }
 }
 
-.controls {
+/* ---------- Botones: zoom y cambio de página ---------- */
+
+.controls-bar {
   position: absolute;
   z-index: 15;
-  bottom: max(14px, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 18px;
-  padding: 6px 10px;
-  border: 1px solid #414141;
-  border-radius: 40px;
-  background: #171717;
+  gap: 8px;
+  padding: 0 14px max(14px, env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  transition: opacity .25s ease, visibility 0s;
 }
 
-.controls button {
-  width: 42px;
-  height: 42px;
-  border: 1px solid #555555;
-  border-radius: 50%;
-  background: #303030;
-  color: #ffffff;
-  font-size: 28px;
-  line-height: 1;
+.controls-bar > * {
+  pointer-events: auto;
 }
 
-.controls button:active {
-  border-color: #5B14CC;
-  background: #5B14CC;
-}
-
-.controls button:disabled {
-  opacity: .3;
-}
-
-.page-status {
-  min-width: 55px;
-  color: #ffffff;
-  text-align: center;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.page-status span:nth-child(2) {
-  padding: 0 5px;
-  color: #999999;
-}
-
-#message {
-  display: none;
-  position: absolute;
-  z-index: 30;
-  top: max(65px, calc(env(safe-area-inset-top) + 55px));
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100% - 30px);
-  padding: 10px 14px;
-  border: 1px solid #5B14CC;
-  border-radius: 9px;
-  background: #252525;
-  color: #ffffff;
-  font-size: 12px;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-#message.visible {
-  display: block;
-}
-
-#message.error {
-  border-color: #cc4444;
-  color: #ffcccc;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-/* Zoom: controles discretos, independientes del giro de página. */
 .zoom-controls {
-  position: absolute;
-  z-index: 16;
-  right: 14px;
-  bottom: max(78px, calc(env(safe-area-inset-bottom) + 72px));
+  align-self: flex-end;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -351,30 +334,210 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-.book {
-  touch-action: none;
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid #414141;
+  border-radius: 40px;
+  background: #171717;
 }
 
-/* La superficie exterior de las páginas vuelve a ser negra. */
-.paper {
-  background: #111111;
+.controls button {
+  width: 42px;
+  height: 42px;
+  border: 1px solid #555555;
+  border-radius: 50%;
+  background: #303030;
+  color: #ffffff;
+  font-size: 28px;
+  line-height: 1;
 }
 
-/* Cada Canvas representa exclusivamente una página PDF. */
-.paper canvas {
+.controls button:active {
+  border-color: #5B14CC;
+  background: #5B14CC;
+}
+
+.controls button:disabled {
+  opacity: .3;
+}
+
+/* El indicador de página es también el botón de "ir a la página". */
+.controls .page-status {
+  width: auto;
+  min-width: 74px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #3a3a3a;
+  border-radius: 18px;
+  background: #1f1f1f;
+  color: #ffffff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.controls .page-status .sep {
+  padding: 0 4px;
+  color: #999999;
+}
+
+/* Horizontal: botones flotantes que se ocultan solos. */
+.app-shell.landscape .controls-bar {
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+}
+
+.app-shell.landscape .zoom-controls {
+  align-self: auto;
+}
+
+.app-shell.landscape .zoom-controls,
+.app-shell.landscape .controls {
+  background: rgba(23, 23, 23, .9);
+}
+
+.app-shell.landscape.ui-hidden .controls-bar,
+.app-shell.landscape.ui-hidden .topbar {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .25s ease, visibility 0s linear .25s;
+}
+
+.topbar {
+  transition: opacity .25s ease, visibility 0s;
+}
+
+/* ---------- Mensajes ---------- */
+
+#message {
+  display: none;
   position: absolute;
-  inset: auto;
+  z-index: 30;
+  top: max(65px, calc(env(safe-area-inset-top) + 55px));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 30px);
+  padding: 10px 14px;
+  border: 1px solid #5B14CC;
+  border-radius: 9px;
+  background: #252525;
+  color: #ffffff;
+  font-size: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+#message.visible {
   display: block;
-  max-width: none;
-  max-height: none;
-  object-fit: fill;
-  background: #ffffff;
 }
 
-.turn-page canvas {
-  position: absolute;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
+#message.error {
+  border-color: #cc4444;
+  color: #ffcccc;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Ir a la página ---------- */
+
+.jump-overlay {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, .6);
+}
+
+.jump-dialog {
+  width: 100%;
+  max-width: 300px;
+  padding: 18px;
+  border: 1px solid #454545;
+  border-radius: 16px;
+  background: #191919;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, .5);
+}
+
+.jump-dialog label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.jump-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.jump-row input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid #494949;
+  border-radius: 10px;
+  background: #111111;
+  color: #ffffff;
+  font: inherit;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.jump-row input:focus {
+  outline: none;
+  border-color: #5B14CC;
+}
+
+.jump-total {
+  color: #999999;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.jump-error {
+  margin: 10px 0 0;
+  color: #ffb4b4;
+  font-size: 12px;
+}
+
+.jump-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.jump-actions button {
+  flex: 1;
+  height: 42px;
+  border: 1px solid #494949;
+  border-radius: 10px;
+  background: #292929;
+  color: #ffffff;
+}
+
+.jump-actions button.primary {
+  border-color: #5B14CC;
+  background: #5B14CC;
+  font-weight: 650;
+}
+
+.jump-actions button:active {
+  filter: brightness(1.25);
 }
 
 .legal-open-button {
