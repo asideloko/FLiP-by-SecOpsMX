@@ -1,87 +1,157 @@
+<div align="center">
+
+<img src="assets/FLiP.png" alt="FLiP - Identidad visual" width="220">
+
 # FLiP
 
-**Lector de archivos PDF para Android con una experiencia visual interactiva y animada.**
+### Lector interactivo de documentos PDF para Android
 
-Copyright (c) 2026 SecOpsMx - G.C.M.
+Una experiencia de lectura inspirada en el paso de las páginas de un libro.
 
-FLiP es una aplicación Android sencilla cuyo propósito es ofrecer una experiencia visual interactiva de lectura de archivos PDF mediante un efecto animado de pasar páginas.
+[Descargar FLiP](https://github.com/asideloko/FLiP-by-SecOpsMX/releases/latest)
+·
+[Consultar el código fuente](https://github.com/asideloko/FLiP-by-SecOpsMX)
+·
+[Política de privacidad](docs/PRIVACY_POLICY.md)
+
+</div>
+
+---
+
+## Acerca del proyecto
+
+**FLiP** es una aplicación para Android desarrollada por **SecOpsMx - G.C.M.**, concebida para ofrecer una forma visual e interactiva de leer documentos PDF.
+
+Su característica principal es la transición animada entre páginas, inspirada en el movimiento de las hojas de un libro físico.
+
+La aplicación integra una interfaz web dentro de un entorno Android nativo, combinando las capacidades de Android con herramientas para interpretar y mostrar documentos PDF.
+
+FLiP tiene un propósito concreto: abrir, visualizar y recorrer documentos PDF.
 
 ## Características
 
-- Apertura de archivos PDF mediante el selector de documentos de Android.
-- Visualización de páginas PDF.
+- Apertura de documentos PDF mediante el selector de archivos de Android.
+- Visualización de documentos dentro de la aplicación.
 - Navegación entre páginas.
-- Efecto animado de pasar páginas.
+- Transición animada de cambio de página.
 - Controles de ampliación y reducción.
-- Zoom de 1× a 4×.
-- Gestos táctiles para ampliar, desplazar y navegar.
-- Interfaz integrada en una aplicación Android.
+- Ampliación de 1× a 4×.
+- Gestos táctiles para interactuar con el documento.
 
-FLiP está enfocada exclusivamente en la lectura visual de documentos PDF. No es un editor ni un gestor avanzado de documentos.
+## Arquitectura y tecnologías
+
+| Tecnología | Función |
+|---|---|
+| Kotlin | Desarrollo de la aplicación Android. |
+| Android SDK | Integración con el sistema operativo. |
+| Android WebView | Presentación de la interfaz de lectura. |
+| JavaScript y CSS | Interfaz y comportamiento visual. |
+| PDF.js | Interpretación y representación de documentos PDF. |
+| Vite | Construcción de los recursos web. |
+| Gradle | Automatización de la construcción Android. |
+
+### Organización del proyecto
+
+- `android/` — Aplicación Android y recursos nativos.
+- `web/` — Interfaz de lectura y recursos web.
+- `docs/` — Documentación del proyecto.
+- `.github/workflows/` — Automatización de construcción y publicación.
+- `BRAND.md` — Identidad y uso de marca.
+- `THIRD_PARTY_NOTICES.md` — Avisos de componentes de terceros.
 
 ## Requisitos
 
+### Para utilizar la aplicación
+
 - Android 6.0 (API 23) o posterior.
-- Android WebView disponible en el dispositivo.
 
-## Construcción
+### Para construir desde el código fuente
 
-El proyecto combina Android/Kotlin, WebView, JavaScript, PDF.js, Vite y Gradle.
+- JDK 17.
+- Node.js y npm.
+- Android SDK.
+- Android SDK Platform 35.
+- Android Build Tools 35.0.0.
 
-Para construir la aplicación desde la raíz del repositorio:
+## Instalación
 
-    cd android
-    ./gradlew assembleDebug
+Descarga la versión publicada desde:
 
-La construcción ejecuta las tareas de instalación de dependencias web, generación de la interfaz mediante Vite e integración de los recursos en Android.
+[GitHub Releases](https://github.com/asideloko/FLiP-by-SecOpsMX/releases/latest)
+
+Descarga el archivo APK correspondiente e instálalo en un dispositivo Android compatible.
+
+## Construcción desde el código fuente
+
+Clona el repositorio:
+
+```bash
+git clone https://github.com/asideloko/FLiP-by-SecOpsMX.git
+cd FLiP-by-SecOpsMX
+```
+
+Construye la aplicación:
+
+```bash
+cd android
+./gradlew assembleDebug
+```
 
 El APK de depuración se genera en:
 
-    android/app/build/outputs/apk/debug/app-debug.apk
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
+```
 
-Consulta [docs/BUILD.md](docs/BUILD.md) para conocer el procedimiento completo.
-
-El desarrollo y la construcción también pueden realizarse desde Termux con las herramientas y el SDK de Android correctamente configurados.
-
-## Uso
-
-1. Instala FLiP en un dispositivo Android compatible.
-2. Abre la aplicación.
-3. Selecciona la opción para abrir un PDF.
-4. Elige un documento mediante el selector de Android.
-5. Navega por sus páginas y utiliza los controles y gestos disponibles.
-
-## Arquitectura
-
-- **Android/Kotlin:** aplicación nativa e integración con Android.
-- **Android WebView:** presentación de la interfaz.
-- **JavaScript y CSS:** interfaz y comportamiento del lector.
-- **PDF.js:** interpretación y renderizado de documentos PDF.
-- **Vite:** construcción de los recursos web.
-- **Gradle:** construcción de la aplicación Android.
+Consulta la [guía de construcción](docs/BUILD.md) para conocer los procedimientos y requisitos adicionales.
 
 ## Privacidad
 
-El usuario selecciona los documentos mediante el selector de Android. El procesamiento del PDF se realiza en el dispositivo mediante el visor integrado.
+FLiP utiliza el selector de documentos de Android para que el usuario elija el archivo PDF que desea abrir.
 
-Consulta [docs/PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md) para conocer el alcance de la política de privacidad.
+La interpretación y representación de los documentos se realiza mediante PDF.js, integrado en la interfaz de lectura.
 
-## Licencias y atribución
+Consulta la [Política de privacidad](docs/PRIVACY_POLICY.md).
 
-- Código original: MIT. Consulta [LICENSE](LICENSE).
-- Documentación: Creative Commons Attribution 4.0 International. Consulta [docs/LICENSE](docs/LICENSE).
-- Componentes de terceros: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- Identidad y marca: [BRAND.md](BRAND.md).
+## Licencias y atribuciones
 
-La licencia del código no concede derechos de uso sobre el nombre, logotipo, icono ni identidad visual de FLiP.
+El proyecto distingue entre el código fuente, la documentación, los componentes de terceros y la identidad visual.
 
-## Identidad del proyecto
+- **Código fuente:** MIT — `LICENSE`.
+- **Documentación:** Creative Commons Attribution 4.0 International — `docs/LICENSE`.
+- **Componentes de terceros:** `THIRD_PARTY_NOTICES.md`.
+- **Identidad y marca:** `BRAND.md`.
 
-- Nombre: FLiP.
-- Identificador Android: `com.secopsmx.flip`.
-- Versión: `0.1.0`.
-- Titular: SecOpsMx - G.C.M.
+Los componentes de terceros conservan sus respectivas licencias y condiciones de distribución.
 
-## Estado
+La licencia del código fuente no concede derechos de uso sobre el nombre, logotipo ni identidad visual de FLiP.
 
-Versión inicial en desarrollo.
+## Información del proyecto
+
+| Campo | Información |
+|---|---|
+| Nombre | FLiP |
+| Identificador Android | `com.secopsmx.flip` |
+| Versión de la aplicación | `0.1.0` |
+| Publicación | `v1` |
+| Plataforma | Android |
+| Desarrollo | Kotlin y tecnologías web |
+| Titular | SecOpsMx - G.C.M. |
+
+## Estado del proyecto
+
+FLiP cuenta con una primera publicación disponible en GitHub Releases.
+
+El repositorio mantiene el código fuente, la documentación y los procedimientos necesarios para continuar su desarrollo.
+
+---
+
+<div align="center">
+
+**FLiP**
+
+Desarrollado por **SecOpsMx - G.C.M.**
+
+[Repositorio oficial](https://github.com/asideloko/FLiP-by-SecOpsMX)
+
+</div>
