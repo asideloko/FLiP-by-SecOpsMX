@@ -1578,7 +1578,7 @@ legalPanel.innerHTML = `
             </section>
         </div>
         <footer class="legal-footer">
-            FLiP · Versión 0.1.0
+            FLiP · Versión 1.3.0
         </footer>
     </div>
 `;
