@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
 
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true // Requerido por la interfaz y PDF.js.
-            settings.domStorageEnabled = false
+            settings.domStorageEnabled = true // Solo para recordar la animación elegida (origen local aislado).
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.allowFileAccessFromFileURLs = false

@@ -49,6 +49,20 @@
       <div id="controlsBar" class="controls-bar">
 
         <div class="zoom-controls">
+          <div id="effectWrap" class="effect-wrap">
+            <button id="effectButton" type="button" aria-label="Animación de página"
+                    aria-haspopup="menu" aria-expanded="false" aria-controls="effectMenu">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
+                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                   stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 3h8l5 5v10a3 3 0 0 1-3 3H6z"/>
+                <path d="M14 3v5h5"/>
+                <path d="M9 13h6M9 17h4"/>
+              </svg>
+            </button>
+            <div id="effectMenu" class="effect-menu" role="menu"
+                 aria-label="Animación de página" hidden></div>
+          </div>
           <button id="zoomOutButton" type="button" aria-label="Reducir zoom">−</button>
           <span id="zoomValue" class="zoom-value">100%</span>
           <button id="zoomInButton" type="button" aria-label="Aumentar zoom">+</button>

@@ -277,6 +277,149 @@ button {
   opacity: .35;
 }
 
+/* ---------- Menú de animaciones de giro ---------- */
+
+.effect-wrap {
+  position: relative;
+  display: flex;
+}
+
+.zoom-controls #effectButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.zoom-controls #effectButton[aria-expanded="true"] {
+  border-color: #5B14CC;
+  background: #5B14CC;
+}
+
+.effect-menu {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  bottom: calc(100% + 14px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(256px, calc(100vw - 28px));
+  padding: 6px;
+  border: 1px solid #414141;
+  border-radius: 22px;
+  background: #171717;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+}
+
+.effect-menu[hidden] {
+  display: none;
+}
+
+/* Se anula el estilo circular de los botones del zoom. */
+.zoom-controls .effect-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: auto;
+  height: auto;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  color: #ffffff;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.zoom-controls .effect-option:active {
+  border-color: #5B14CC;
+  background: #303030;
+}
+
+.zoom-controls .effect-option[aria-checked="true"] {
+  border-color: #5B14CC;
+  background: #261045;
+}
+
+.effect-mark {
+  position: relative;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #777777;
+  border-radius: 50%;
+}
+
+.effect-option[aria-checked="true"] .effect-mark {
+  border-color: #5B14CC;
+}
+
+.effect-option[aria-checked="true"] .effect-mark::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: #8a4dff;
+}
+
+.effect-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.effect-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.effect-hint {
+  color: #a8a8a8;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.speed-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 8px 6px 4px;
+  border-top: 1px solid #333333;
+}
+
+.speed-caption {
+  flex: 0 0 auto;
+  margin-right: 4px;
+  color: #a8a8a8;
+  font-size: 12px;
+}
+
+.zoom-controls .speed-option {
+  flex: 1 1 0;
+  width: auto;
+  height: auto;
+  padding: 7px 4px;
+  border: 1px solid #414141;
+  border-radius: 14px;
+  background: #202020;
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.zoom-controls .speed-option:active {
+  background: #303030;
+}
+
+.zoom-controls .speed-option[aria-checked="true"] {
+  border-color: #5B14CC;
+  background: #261045;
+}
+
 .zoom-value {
   min-width: 42px;
   color: #ffffff;

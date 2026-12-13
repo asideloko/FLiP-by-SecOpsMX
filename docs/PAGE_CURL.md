@@ -1,4 +1,4 @@
-# Efecto de hoja curva (flipbook)
+# Efectos de giro de hoja (flipbook)
 
 El giro de página se dibuja en `web/src/pageCurl.js`, sin dependencias
 externas. `web/src/main.js` solo lo orquesta.
@@ -26,10 +26,35 @@ externas. `web/src/main.js` solo lo orquesta.
 
 | Qué | Dónde |
 | --- | --- |
-| Duración del giro | `TURN_MS` en `main.js` |
+| Duración del giro | `turnMs` de cada efecto en `effects/index.js` (y el selector de velocidad) |
 | Tamaño del enrollado | `rMax` en `pageCurl.js` (fracción del ancho) |
 | Fuerza de sombras | gradientes en `draw()` de `pageCurl.js` |
 | Sombreado del lomo | `GUTTER` en `pageCurl.js` y `.leaf-*::before` en `style.css` |
 | Recorrido del dedo | `dragSpan()` en `main.js` |
 
 Respeta `prefers-reduced-motion` (giro de 220 ms).
+
+## Animaciones disponibles
+
+El botón de la barra inferior (junto al zoom) abre un menú para elegir la
+animación; la elección se recuerda entre sesiones (`localStorage`, clave
+`flip.pageEffect`). Todas respetan el modo una página / dos páginas y el
+arrastre con el dedo, porque dependen solo del progreso `p`.
+
+| Id | Nombre | Archivo | Aspecto |
+| --- | --- | --- | --- |
+| `curl` | Hoja curva | `pageCurl.js` | La hoja se enrolla como un cilindro |
+| `hinge` | Giro 3D | `effects/hinge.js` | Gira sobre el lomo con perspectiva y se arquea |
+| `corner` | Pliegue de esquina | `effects/corner.js` | Se dobla en diagonal desde la esquina inferior |
+
+Para añadir otra: crear `effects/<nombre>.js` que exporte `createX(canvas)`
+con `{ setup, draw, dispose }` y registrarla en `effects/index.js`; el menú
+se genera solo desde esa lista. `effects/shared.js` trae `makeFace()` y
+`sizeCanvas()`.
+
+## Velocidad
+
+El mismo menú tiene un selector de velocidad (Lenta ×1.7, Normal ×1,
+Rápida ×0.6) que multiplica la duración propia de cada efecto
+(`turnMs` en `effects/index.js`; clave `flip.pageSpeed`). Con "quitar
+animaciones" activo en Android el giro dura 700 ms base (sigue siendo visible).

@@ -137,8 +137,8 @@ La licencia del código fuente no concede derechos de uso sobre el nombre, logot
 |---|---|
 | Nombre | FLiP |
 | Identificador Android | `com.secopsmx.flip` |
-| Versión de la aplicación | `1.3.0` |
-| Publicación | `v1.3.0` |
+| Versión de la aplicación | `1.3.1` |
+| Publicación | `v1.3.1` |
 | Plataforma | Android |
 | Desarrollo | Kotlin y tecnologías web |
 | Titular | SecOpsMx - G.C.M. |

@@ -22,54 +22,7 @@
  * Entre f y f + r la hoja se curva: allí se ve su reverso.
  */
 
-const GUTTER = 0.085;            // ancho del sombreado del lomo (fracción de la hoja)
-const BLANK_PAPER = '#f1efe9';   // reverso sin contenido
-const MAX_CANVAS_PIXELS = 6_000_000;
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-
-function makeFace(bitmap, W, H, S, spine, blank) {
-    if (!bitmap && !blank) return null;
-
-    const face = document.createElement('canvas');
-    face.width = Math.max(1, Math.round(W * S));
-    face.height = Math.max(1, Math.round(H * S));
-
-    const g = face.getContext('2d');
-
-    if (bitmap) {
-        const cssW = bitmap._cssW || W;
-        const cssH = bitmap._cssH || H;
-
-        g.drawImage(
-            bitmap,
-            ((W - cssW) / 2) * S,
-            ((H - cssH) / 2) * S,
-            cssW * S,
-            cssH * S
-        );
-    } else {
-        g.fillStyle = BLANK_PAPER;
-        g.fillRect(0, 0, face.width, face.height);
-    }
-
-    // Sombreado del lomo (solo en libro abierto).
-    if (spine) {
-        const gw = face.width * GUTTER;
-        const x0 = spine === 'right' ? 0 : face.width;
-        const x1 = spine === 'right' ? gw : face.width - gw;
-        const grad = g.createLinearGradient(x0, 0, x1, 0);
-
-        grad.addColorStop(0, 'rgba(0,0,0,.30)');
-        grad.addColorStop(0.4, 'rgba(0,0,0,.09)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-
-        g.fillStyle = grad;
-        g.fillRect(0, 0, face.width, face.height);
-    }
-
-    return face;
-}
+import { clamp, makeFace, MAX_CANVAS_PIXELS } from './effects/shared.js';
 
 export function createCurl(canvas) {
     const ctx = canvas.getContext('2d');
@@ -94,6 +47,7 @@ export function createCurl(canvas) {
         canvas.style.width = `${2 * W}px`;
         canvas.style.height = `${H}px`;
         canvas.style.left = `${(double ? W : 0) - W}px`;
+        canvas.style.top = '0px';
 
         const eff = canvas.width / (2 * W);
 

@@ -1,7 +1,10 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import './style.css';
-import { createCurl } from './pageCurl.js';
+import {
+    EFFECTS, DEFAULT_EFFECT, effectById,
+    SPEEDS, DEFAULT_SPEED, speedById
+} from './effects/index.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -440,9 +443,10 @@ function updateControls() {
 /* ------------------------------------------------------------------ */
 
 let uiTimer = 0;
+let effectMenuOpen = false;   // menú de animaciones (ver más abajo)
 
 function hideUI() {
-    if (isLandscape && pdfDocument && !jumpOpen && !isLegalOpen()) {
+    if (isLandscape && pdfDocument && !jumpOpen && !isLegalOpen() && !effectMenuOpen) {
         app.classList.add('ui-hidden');
     }
 }
@@ -450,7 +454,7 @@ function hideUI() {
 function restartUITimer() {
     clearTimeout(uiTimer);
 
-    if (!isLandscape || !pdfDocument || jumpOpen || isLegalOpen()) return;
+    if (!isLandscape || !pdfDocument || jumpOpen || isLegalOpen() || effectMenuOpen) return;
 
     uiTimer = setTimeout(hideUI, UI_HIDE_DELAY);
 }
@@ -601,21 +605,225 @@ zoomInButton.addEventListener('click', () => changeZoom(BUTTON_ZOOM_STEP));
 zoomResetButton.addEventListener('click', () => resetZoom(true));
 
 /* ------------------------------------------------------------------ */
+/*  Menú de animaciones de giro                                       */
+/* ------------------------------------------------------------------ */
+
+const effectWrap = $('effectWrap');
+const effectButton = $('effectButton');
+const effectMenu = $('effectMenu');
+
+function renderEffectMenu() {
+    effectMenu.textContent = '';
+
+    EFFECTS.forEach(effect => {
+        const option = document.createElement('button');
+        const selected = effect.id === selectedEffect;
+
+        option.type = 'button';
+        option.className = 'effect-option';
+        option.dataset.effect = effect.id;
+        option.setAttribute('role', 'menuitemradio');
+        option.setAttribute('aria-checked', String(selected));
+
+        const mark = document.createElement('span');
+        mark.className = 'effect-mark';
+        mark.setAttribute('aria-hidden', 'true');
+
+        const text = document.createElement('span');
+        text.className = 'effect-text';
+
+        const name = document.createElement('span');
+        name.className = 'effect-name';
+        name.textContent = effect.label;
+
+        const hint = document.createElement('span');
+        hint.className = 'effect-hint';
+        hint.textContent = effect.hint;
+
+        text.append(name, hint);
+        option.append(mark, text);
+        effectMenu.appendChild(option);
+    });
+
+    const row = document.createElement('div');
+    row.className = 'speed-row';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Velocidad del giro');
+
+    const caption = document.createElement('span');
+    caption.className = 'speed-caption';
+    caption.textContent = 'Velocidad';
+    row.appendChild(caption);
+
+    SPEEDS.forEach(speed => {
+        const button = document.createElement('button');
+
+        button.type = 'button';
+        button.className = 'speed-option';
+        button.dataset.speed = speed.id;
+        button.setAttribute('role', 'menuitemradio');
+        button.setAttribute('aria-checked', String(speed.id === selectedSpeed));
+        button.textContent = speed.label;
+        row.appendChild(button);
+    });
+
+    effectMenu.appendChild(row);
+}
+
+function openEffectMenu() {
+    renderEffectMenu();
+    effectMenuOpen = true;
+    effectMenu.hidden = false;
+    effectButton.setAttribute('aria-expanded', 'true');
+
+    // Mientras el menú está abierto, la barra no se oculta sola.
+    clearTimeout(uiTimer);
+    app.classList.remove('ui-hidden');
+}
+
+function closeEffectMenu() {
+    if (!effectMenuOpen) return;
+
+    effectMenuOpen = false;
+    effectMenu.hidden = true;
+    effectButton.setAttribute('aria-expanded', 'false');
+    restartUITimer();
+}
+
+effectButton.addEventListener('click', () => {
+    if (effectMenuOpen) {
+        closeEffectMenu();
+    } else {
+        openEffectMenu();
+    }
+});
+
+effectMenu.addEventListener('click', event => {
+    const speed = event.target.closest('.speed-option');
+
+    if (speed) {
+        selectedSpeed = speedById(speed.dataset.speed).id;
+        saveSpeedId(selectedSpeed);
+        updateTurnDuration();
+        closeEffectMenu();
+        return;
+    }
+
+    const option = event.target.closest('.effect-option');
+
+    if (!option) return;
+
+    selectedEffect = effectById(option.dataset.effect).id;
+    saveEffectId(selectedEffect);
+    closeEffectMenu();
+});
+
+// Tocar fuera del menú lo cierra (y ese toque no pasa de página).
+document.addEventListener('pointerdown', event => {
+    if (effectMenuOpen && !effectWrap.contains(event.target)) {
+        closeEffectMenu();
+        swallowTapUntil = Date.now() + 450;
+    }
+}, true);
+
+window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeEffectMenu();
+});
+
+/* ------------------------------------------------------------------ */
 /*  Cambio de página: hoja curva tipo revista (ver pageCurl.js)       */
 /* ------------------------------------------------------------------ */
 
-const curl = createCurl(curlCanvas);
+/*
+ * El efecto de giro es intercambiable (ver effects/index.js). El motor
+ * activo se resuelve al preparar cada giro, de modo que cambiar de
+ * animación nunca interrumpe un giro o un arrastre en curso.
+ */
+const EFFECT_KEY = 'flip.pageEffect';
+
+function loadEffectId() {
+    try {
+        const saved = localStorage.getItem(EFFECT_KEY);
+        if (EFFECTS.some(effect => effect.id === saved)) return saved;
+    } catch (error) { /* sin almacenamiento: se usa la animación por defecto */ }
+
+    return DEFAULT_EFFECT;
+}
+
+function saveEffectId(id) {
+    try {
+        localStorage.setItem(EFFECT_KEY, id);
+    } catch (error) { /* la preferencia simplemente no se recuerda */ }
+}
+
+const SPEED_KEY = 'flip.pageSpeed';
+
+function loadSpeedId() {
+    try {
+        const saved = localStorage.getItem(SPEED_KEY);
+        if (SPEEDS.some(speed => speed.id === saved)) return saved;
+    } catch (error) { /* sin almacenamiento: velocidad normal */ }
+
+    return DEFAULT_SPEED;
+}
+
+function saveSpeedId(id) {
+    try {
+        localStorage.setItem(SPEED_KEY, id);
+    } catch (error) { /* la preferencia simplemente no se recuerda */ }
+}
+
+let selectedEffect = loadEffectId();
+let selectedSpeed = loadSpeedId();
+
+// Con "quitar animaciones" activo en Android el giro se acorta, pero
+// sigue siendo visible: el giro es la función principal de la app.
+const REDUCED_TURN_MS = 700;
+
+function updateTurnDuration() {
+    const base = REDUCED_MOTION ? REDUCED_TURN_MS : effectById(selectedEffect).turnMs;
+
+    TURN_MS = Math.round(base * speedById(selectedSpeed).factor);
+}
+let engine = null;
+let engineId = '';
+
+function useSelectedEffect() {
+    if (engine && engineId === selectedEffect) return;
+
+    if (engine) engine.dispose();
+
+    const definition = effectById(selectedEffect);
+
+    engine = definition.create(curlCanvas);
+    engineId = definition.id;
+}
+
+const curl = {
+    setup(options) {
+        useSelectedEffect();
+        updateTurnDuration();
+        engine.setup(options);
+    },
+    draw(progress) {
+        if (engine) engine.draw(progress);
+    },
+    dispose() {
+        if (engine) engine.dispose();
+    }
+};
 
 const REDUCED_MOTION = Boolean(
     window.matchMedia &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
 );
 
-const TURN_MS = REDUCED_MOTION ? 220 : 900;
+let TURN_MS = 1500;   // se recalcula en cada giro (efecto y velocidad elegidos)
 const DRAG_START = 12;       // px antes de empezar a arrastrar la hoja
 const FLICK_SPEED = 0.45;    // px/ms para completar con un gesto rápido
 
-const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// Curva cuadrática: reparte el movimiento a lo largo de todo el giro.
+const easeInOut = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const easeOut = t => 1 - Math.pow(1 - t, 3);
 
 function hideCurl() {
@@ -1268,6 +1476,7 @@ fileInput.addEventListener('change', async event => {
 
 let gesture = null;
 let suppressClickUntil = 0;
+let swallowTapUntil = 0;
 
 function distance(a, b) {
     return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
@@ -1293,6 +1502,9 @@ function startPan(touch, moved) {
 // En horizontal, el centro muestra u oculta los botones.
 function handleTap(clientX) {
     if (!pdfDocument || busy) return;
+
+    // El toque que cerró el menú de animaciones no debe pasar de página.
+    if (Date.now() < swallowTapUntil) return;
 
     if (zoom > MIN_ZOOM + 0.001) {
         if (isLandscape) toggleUI();
@@ -1578,7 +1790,7 @@ legalPanel.innerHTML = `
             </section>
         </div>
         <footer class="legal-footer">
-            FLiP · Versión 1.3.0
+            FLiP · Versión 0.1.0
         </footer>
     </div>
 `;
