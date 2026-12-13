@@ -54,6 +54,8 @@ const TAP_MAX_MOVE = 12;         // px
 const TAP_MAX_TIME = 600;        // ms
 const SWIPE_MIN = 50;            // px
 
+const PDF_RANGE_CHUNK_SIZE = 256 * 1024;
+
 const MAX_PIXELS = 10_000_000;
 const MAX_DIMENSION = 8192;
 const CACHE_MAX_ENTRIES = 8;
@@ -65,9 +67,6 @@ let pdfLoadGeneration = 0;
 let numPages = 0;
 let docId = 0;
 
-// Límites de defensa en profundidad: requieren validar en dispositivos objetivo.
-const MAX_PDF_BYTES = 50 * 1024 * 1024;
-const MAX_PDF_PAGES = 3_000;
 
 // 'single' (vertical) o 'double' (horizontal, libro abierto).
 let mode = 'single';
@@ -96,6 +95,35 @@ const inflight = new Map();
 let cacheBytes = 0;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+class LocalFileRangeTransport extends pdfjsLib.PDFDataRangeTransport {
+    constructor(file, initialData) {
+        super(file.size, initialData, initialData.byteLength >= file.size);
+        this.file = file;
+        this.cancelled = false;
+    }
+
+    requestDataRange(begin, end) {
+        if (this.cancelled) return;
+
+        const start = Math.max(0, begin);
+        const finish = Math.min(this.file.size, end);
+        if (finish <= start) return;
+
+        this.file.slice(start, finish).arrayBuffer().then(buffer => {
+            if (!this.cancelled) {
+                this.onDataRange(start, new Uint8Array(buffer));
+            }
+        }).catch(() => {
+            this.abort();
+        });
+    }
+
+    abort() {
+        this.cancelled = true;
+        super.abort();
+    }
+}
 
 function showMessage(text = '', isError = false) {
     message.textContent = text;
@@ -1230,7 +1258,7 @@ jumpOverlay.addEventListener('click', event => {
 });
 
 jumpInput.addEventListener('input', () => {
-    jumpInput.value = jumpInput.value.replace(/\D/g, '').slice(0, 6);
+    jumpInput.value = jumpInput.value.replace(/\D/g, '');
     jumpError.hidden = true;
 });
 
@@ -1357,8 +1385,8 @@ fileInput.addEventListener('change', async event => {
         return;
     }
 
-    if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_PDF_BYTES) {
-        showMessage('El archivo está vacío o supera el límite permitido de 50 MB.', true);
+    if (!Number.isFinite(file.size) || file.size <= 0) {
+        showMessage('El archivo está vacío o no tiene un tamaño válido.', true);
         fileInput.value = '';
         busy = false;
         updateControls();
@@ -1374,15 +1402,22 @@ fileInput.addEventListener('change', async event => {
 
     try {
         // La extensión y el MIME son indicios, no una validación del formato.
-        const header = await file.slice(0, 1024).text();
+        const initialData = new Uint8Array(await file.slice(
+            0,
+            Math.min(file.size, PDF_RANGE_CHUNK_SIZE)
+        ).arrayBuffer());
         if (generation !== pdfLoadGeneration) return;
+
+        const header = new TextDecoder().decode(initialData.subarray(0, 1024));
         if (!header.includes('%PDF-')) throw new Error('INVALID_PDF');
 
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (generation !== pdfLoadGeneration) return;
+        const rangeTransport = new LocalFileRangeTransport(file, initialData);
 
         localLoadingTask = pdfjsLib.getDocument({
-            data: bytes,
+            range: rangeTransport,
+            rangeChunkSize: PDF_RANGE_CHUNK_SIZE,
+            disableStream: true,
+            disableAutoFetch: true,
             isEvalSupported: false,
             enableXfa: false,
             stopAtErrors: true
@@ -1397,11 +1432,10 @@ fileInput.addEventListener('change', async event => {
         }
 
         if (!Number.isInteger(newDocument.numPages) ||
-            newDocument.numPages < 1 ||
-            newDocument.numPages > MAX_PDF_PAGES) {
+            newDocument.numPages < 1) {
             await newDocument.destroy();
             newDocument = null;
-            throw new Error('PDF_PAGE_LIMIT');
+            throw new Error('INVALID_PAGE_COUNT');
         }
 
         // Cargar la primera página antes de sustituir el documento actualmente visible.
@@ -1447,7 +1481,7 @@ fileInput.addEventListener('change', async event => {
     } catch (_) {
         if (generation === pdfLoadGeneration) {
             showMessage(
-                'No se pudo abrir el PDF. Comprueba que el archivo sea válido y no exceda los límites permitidos.',
+                'No se pudo abrir el PDF. Comprueba que el archivo sea válido y que pueda leerse.',
                 true
             );
         }
