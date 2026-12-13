@@ -12,9 +12,14 @@ respective license.
 |---|---:|---|---|
 | PDF.js (pdfjs-dist) | 4.10.38 | Apache-2.0 | Bundled JavaScript |
 | PDF.js worker | 4.10.38 | Apache-2.0 | Distributed worker file |
+| Three.js | 0.187.0 | MIT | Bundled WebGL 2 renderer and page-turn geometry |
 
 The complete Apache License 2.0 text applicable to PDF.js is
 provided in PDFJS_LICENSE.txt.
+
+The complete MIT License text applicable to Three.js is
+provided in THREEJS_LICENSE.txt. Three.js is included as a local npm
+dependency; no CDN or remote runtime service is used.
 
 ## 2. Android runtime dependencies
 
@@ -65,3 +70,29 @@ Before publishing a release, verify the final APK contents,
 all redistributed dependency notices and applicable license texts.
 
 This document is not legal certification.
+
+## 7. Three.js MIT License
+
+The following is the complete license text for the bundled Three.js dependency (0.187.0):
+
+The MIT License (MIT)
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

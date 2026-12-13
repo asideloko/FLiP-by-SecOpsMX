@@ -33,7 +33,12 @@ FLiP tiene un propósito concreto: abrir, visualizar y recorrer documentos PDF, 
 - Apertura de documentos PDF mediante el selector de archivos de Android.
 - Visualización de documentos dentro de la aplicación.
 - Navegación entre páginas.
-- Transición animada de cambio de página.
+- Transición animada de cambio de página con hoja curva tipo revista
+  (curvatura, brillo y sombras), sin dependencias adicionales.
+- Arrastre de la hoja con el dedo: se despega, sigue al dedo y se
+  completa o se cancela al soltar.
+- Libro abierto en horizontal (el reverso de la hoja muestra la página real)
+  y una página en vertical.
 - Controles de ampliación y reducción.
 - Ampliación de 1× a 4×.
 - Gestos táctiles para interactuar con el documento.
@@ -132,8 +137,8 @@ La licencia del código fuente no concede derechos de uso sobre el nombre, logot
 |---|---|
 | Nombre | FLiP |
 | Identificador Android | `com.secopsmx.flip` |
-| Versión de la aplicación | `1.1.1` |
-| Publicación | `v1` |
+| Versión de la aplicación | `1.3.0` |
+| Publicación | `v1.3.0` |
 | Plataforma | Android |
 | Desarrollo | Kotlin y tecnologías web |
 | Titular | SecOpsMx - G.C.M. |

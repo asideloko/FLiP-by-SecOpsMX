@@ -118,7 +118,7 @@ button {
   left: 0;
   right: 0;
   overflow: hidden;
-  background: #111111;
+  background: radial-gradient(ellipse at 50% 45%, #1e1e21 0%, #111111 72%);
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
@@ -178,100 +178,51 @@ button {
 
 .turn-page {
   z-index: 2;
-  transform-origin: left center;
-  transform-style: preserve-3d;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 
-.turn-page canvas {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-/* Cara posterior de la hoja durante el giro. */
-.turn-page::after {
+/* Sombreado del lomo en libro abierto (igual que el que dibuja pageCurl.js). */
+.app-shell.landscape .leaf-left::before,
+.app-shell.landscape .leaf-right::before {
   content: "";
   position: absolute;
-  inset: 0;
-  z-index: 2;
+  top: 0;
+  bottom: 0;
+  width: 8.5%;
+  z-index: 3;
   pointer-events: none;
+}
+
+.app-shell.landscape .leaf-right::before {
+  left: 0;
   background: linear-gradient(
     90deg,
-    #bcbcbc 0%,
-    #eeeeee 7%,
-    #ffffff 24%,
-    #f5f5f5 100%
+    rgba(0, 0, 0, .30) 0%,
+    rgba(0, 0, 0, .09) 40%,
+    rgba(0, 0, 0, 0) 100%
   );
-  transform: rotateY(180deg);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 
-/* La hoja que gira siempre queda por encima de la otra. */
-.turn-page.turn-next,
-.turn-page.turn-prev {
-  z-index: 4;
+.app-shell.landscape .leaf-left::before {
+  right: 0;
+  background: linear-gradient(
+    270deg,
+    rgba(0, 0, 0, .30) 0%,
+    rgba(0, 0, 0, .09) 40%,
+    rgba(0, 0, 0, 0) 100%
+  );
 }
 
-.turn-page.turn-next {
-  will-change: transform;
-  transform-origin: left center;
-  animation: flipForward 850ms cubic-bezier(.42, 0, .18, 1) forwards;
+/* Hoja curva: se dibuja encima mientras dura el giro o el arrastre. */
+.curl-canvas {
+  position: absolute;
+  top: 0;
+  z-index: 6;
+  display: block;
+  pointer-events: none;
 }
 
-.turn-page.turn-prev {
-  will-change: transform;
-  transform-origin: right center;
-  animation: flipBackward 850ms cubic-bezier(.42, 0, .18, 1) forwards;
-}
-
-@keyframes flipForward {
-  0% {
-    transform: rotateY(0deg) translateZ(0);
-    filter: brightness(1);
-  }
-
-  25% {
-    filter: brightness(.88);
-  }
-
-  50% {
-    filter: brightness(.78);
-  }
-
-  75% {
-    filter: brightness(.9);
-  }
-
-  100% {
-    transform: rotateY(-180deg) translateZ(0);
-    filter: brightness(1);
-  }
-}
-
-@keyframes flipBackward {
-  0% {
-    transform: rotateY(0deg) translateZ(0);
-    filter: brightness(1);
-  }
-
-  25% {
-    filter: brightness(.88);
-  }
-
-  50% {
-    filter: brightness(.78);
-  }
-
-  75% {
-    filter: brightness(.9);
-  }
-
-  100% {
-    transform: rotateY(180deg) translateZ(0);
-    filter: brightness(1);
-  }
+.book.curling .paper {
+  visibility: hidden;
 }
 
 /* ---------- Botones: zoom y cambio de página ---------- */

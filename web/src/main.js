@@ -1,6 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import './style.css';
+import { createCurl } from './pageCurl.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -23,6 +24,12 @@ const topbar = document.querySelector('.topbar');
 
 const leaf = { L: $('leafL'), R: $('leafR') };
 const under = { L: $('underL'), R: $('underR') };
+
+// Lienzo donde se dibuja la hoja curva durante el giro.
+const curlCanvas = document.createElement('canvas');
+curlCanvas.className = 'curl-canvas';
+curlCanvas.hidden = true;
+book.appendChild(curlCanvas);
 
 const canvases = {
     leafL: leaf.L.querySelector('canvas'),
@@ -50,8 +57,14 @@ const CACHE_MAX_ENTRIES = 8;
 const CACHE_MAX_BYTES = 160 * 1024 * 1024;
 
 let pdfDocument = null;
+let pdfLoadingTask = null;
+let pdfLoadGeneration = 0;
 let numPages = 0;
 let docId = 0;
+
+// Límites de defensa en profundidad: requieren validar en dispositivos objetivo.
+const MAX_PDF_BYTES = 50 * 1024 * 1024;
+const MAX_PDF_PAGES = 3_000;
 
 // 'single' (vertical) o 'double' (horizontal, libro abierto).
 let mode = 'single';
@@ -191,16 +204,17 @@ function computeLayout() {
 /*  Renderizado de páginas (PDF.js) con caché de mapas de bits        */
 /* ------------------------------------------------------------------ */
 
-async function pageBase(number) {
-    let size = pageSizes.get(number);
-    if (size) return size;
+async function pageBase(number, documentRef, token) {
+    const isCurrentDocument = () => token === docId && documentRef === pdfDocument;
+    const cached = isCurrentDocument() ? pageSizes.get(number) : null;
+    if (cached) return cached;
 
-    const page = await pdfDocument.getPage(number);
+    const page = await documentRef.getPage(number);
     const viewport = page.getViewport({ scale: 1 });
+    const size = { w: viewport.width, h: viewport.height };
 
-    size = { w: viewport.width, h: viewport.height };
-    pageSizes.set(number, size);
-
+    // Una lectura antigua no debe contaminar la caché del documento nuevo.
+    if (isCurrentDocument()) pageSizes.set(number, size);
     return size;
 }
 
@@ -235,8 +249,8 @@ function clearBitmapCache() {
     cacheBytes = 0;
 }
 
-async function renderBitmap(number, fit, ratio, token) {
-    const page = await pdfDocument.getPage(number);
+async function renderBitmap(number, fit, ratio, token, documentRef) {
+    const page = await documentRef.getPage(number);
 
     try {
         const pixelScale = fit.scale * ratio;
@@ -268,7 +282,9 @@ async function getBitmap(number) {
     if (!number || !pdfDocument) return null;
 
     const token = docId;
-    const base = await pageBase(number);
+    const documentRef = pdfDocument;
+    const base = await pageBase(number, documentRef, token);
+    if (token !== docId || documentRef !== pdfDocument) return null;
 
     const scale = Math.min(layout.slotW / base.w, layout.slotH / base.h);
     const fit = {
@@ -292,9 +308,10 @@ async function getBitmap(number) {
     let promise = inflight.get(key);
 
     if (!promise) {
-        promise = renderBitmap(number, fit, ratio, token)
+        promise = renderBitmap(number, fit, ratio, token, documentRef)
             .then(canvas => {
-                if (token === docId) storeBitmap(key, canvas);
+                if (token !== docId || documentRef !== pdfDocument) return null;
+                storeBitmap(key, canvas);
                 return canvas;
             })
             .finally(() => inflight.delete(key));
@@ -351,7 +368,7 @@ async function paint(canvas, number) {
     } catch (error) {
         if (error?.name !== 'RenderingCancelledException' &&
             error?.name !== 'AbortException') {
-            console.error('Error al renderizar la página:', error);
+            showMessage('No se pudo representar una página del documento.', true);
         }
     }
 }
@@ -411,6 +428,9 @@ function updateControls() {
     $('prevButton').disabled = busy || !hasPrev();
     $('nextButton').disabled = busy || !hasNext();
     $('pageButton').disabled = !loaded;
+    $('openButton').disabled = busy;
+    $('welcomeOpenButton').disabled = busy;
+    $('changeFileButton').disabled = busy;
 
     updateZoomControls();
 }
@@ -581,34 +601,139 @@ zoomInButton.addEventListener('click', () => changeZoom(BUTTON_ZOOM_STEP));
 zoomResetButton.addEventListener('click', () => resetZoom(true));
 
 /* ------------------------------------------------------------------ */
-/*  Cambio de página con la animación de giro                         */
+/*  Cambio de página: hoja curva tipo revista (ver pageCurl.js)       */
 /* ------------------------------------------------------------------ */
 
-function waitForFlip(element) {
+const curl = createCurl(curlCanvas);
+
+const REDUCED_MOTION = Boolean(
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+);
+
+const TURN_MS = REDUCED_MOTION ? 220 : 900;
+const DRAG_START = 12;       // px antes de empezar a arrastrar la hoja
+const FLICK_SPEED = 0.45;    // px/ms para completar con un gesto rápido
+
+const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+function hideCurl() {
+    book.classList.remove('curling');
+    curlCanvas.hidden = true;
+    curl.dispose();
+}
+
+function showCurl(progress) {
+    curl.draw(progress);
+    curlCanvas.hidden = false;
+    book.classList.add('curling');
+}
+
+/*
+ * Reúne las cuatro caras que intervienen en el giro:
+ *   front     → cara delantera de la hoja que gira
+ *   back      → su reverso (la página que quedará a la izquierda)
+ *   leftBase  → página que hay debajo, a la izquierda
+ *   rightBase → página que hay debajo, a la derecha
+ */
+async function prepareCurl(direction, target) {
+    const double = mode === 'double';
+    const now = viewPages(currentPage);
+    const next = viewPages(target);
+
+    const pages = direction > 0
+        ? {
+            front: now.right,
+            back: double ? next.left : null,
+            leftBase: double ? now.left : null,
+            rightBase: next.right
+        }
+        : {
+            front: next.right,
+            back: double ? now.left : null,
+            leftBase: double ? next.left : null,
+            rightBase: now.right
+        };
+
+    const keys = Object.keys(pages);
+    const bitmaps = await Promise.all(
+        keys.map(key => (pages[key] ? getBitmap(pages[key]) : null))
+    );
+
+    const map = {};
+    keys.forEach((key, index) => { map[key] = bitmaps[index]; });
+
+    curl.setup({
+        W: layout.slotW,
+        H: layout.slotH,
+        double,
+        pages: map
+    });
+
+    return {
+        direction,
+        target,
+        targetBitmaps: direction > 0
+            ? { L: map.back, R: map.rightBase }
+            : { L: map.leftBase, R: map.front }
+    };
+}
+
+// Deja las hojas estáticas con el contenido de la vista de destino.
+function commitCurl(state) {
+    currentPage = state.target;
+
+    blit(canvases.leafL, mode === 'double' ? state.targetBitmaps.L : null);
+    blit(canvases.leafR, state.targetBitmaps.R);
+    blit(canvases.underL, null);
+    blit(canvases.underR, null);
+
+    hideCurl();
+}
+
+function animateCurl(from, to, duration, ease) {
     return new Promise(resolve => {
-        let finished = false;
+        const start = performance.now();
+        let done = false;
+        let guard = 0;
 
         const finish = () => {
-            if (finished) return;
-            finished = true;
-            element.removeEventListener('animationend', onEnd);
-            clearTimeout(fallback);
+            if (done) return;
+            done = true;
+            clearTimeout(guard);
+            curl.draw(to);
             resolve();
         };
 
-        const onEnd = event => {
-            if (event.target === element) finish();
+        const step = now => {
+            if (done) return;
+
+            const t = Math.min(1, (now - start) / duration);
+            curl.draw(from + (to - from) * ease(t));
+
+            if (t < 1) {
+                requestAnimationFrame(step);
+            } else {
+                finish();
+            }
         };
 
-        const fallback = setTimeout(finish, 1100);
-        element.addEventListener('animationend', onEnd);
+        // Si el WebView pausa las animaciones, el giro termina igualmente.
+        guard = setTimeout(finish, duration + 500);
+        requestAnimationFrame(step);
     });
 }
 
-function clearTurnClasses() {
-    [leaf.L, leaf.R].forEach(element => {
-        element.classList.remove('turn-next', 'turn-prev');
-    });
+function endBusy() {
+    busy = false;
+    updateControls();
+    warmNeighbors();
+
+    if (pendingLayout) {
+        pendingLayout = false;
+        scheduleLayout(0);
+    }
 }
 
 async function turn(direction) {
@@ -637,60 +762,152 @@ async function turn(direction) {
             updateZoomControls();
         }
 
-        const view = viewPages(target);
+        const state = await prepareCurl(direction, target);
 
-        const [bitmapL, bitmapR] = await Promise.all([
-            mode === 'double' ? getBitmap(view.left) : null,
-            getBitmap(view.right)
-        ]);
+        const from = direction > 0 ? 0 : 1;
+        const to = direction > 0 ? 1 : 0;
 
-        let moving;
-        let className;
-
-        if (direction > 0) {
-            // La hoja derecha gira hacia el lomo y deja ver la siguiente.
-            blit(canvases.underR, bitmapR);
-            moving = leaf.R;
-            className = 'turn-next';
-        } else if (mode === 'double') {
-            // La hoja izquierda gira hacia la derecha.
-            blit(canvases.underL, bitmapL);
-            moving = leaf.L;
-            className = 'turn-prev';
-        } else {
-            blit(canvases.underR, bitmapR);
-            moving = leaf.R;
-            className = 'turn-prev';
-        }
-
-        clearTurnClasses();
-        void moving.offsetWidth;
-        moving.classList.add(className);
-
-        await waitForFlip(moving);
-
-        // El relevo de contenido y el fin de la animación ocurren juntos.
-        currentPage = target;
-        blit(canvases.leafL, mode === 'double' ? bitmapL : null);
-        blit(canvases.leafR, bitmapR);
-        clearTurnClasses();
-        blit(canvases.underL, null);
-        blit(canvases.underR, null);
+        showCurl(from);
+        await animateCurl(from, to, TURN_MS, easeInOut);
+        commitCurl(state);
 
     } catch (error) {
-        console.error('Error al pasar página:', error);
-        clearTurnClasses();
-        showMessage('Error al cambiar de página: ' + error.message, true);
+        hideCurl();
+        showMessage('No se pudo completar el cambio de página.', true);
         await repaintView();
     } finally {
-        busy = false;
-        updateControls();
-        warmNeighbors();
+        endBusy();
+    }
+}
 
-        if (pendingLayout) {
-            pendingLayout = false;
-            scheduleLayout(0);
+/* ---------- Arrastre de la hoja con el dedo ---------- */
+
+let drag = null;
+
+function dragSpan() {
+    return layout.slotW * (mode === 'double' ? 1.25 : 0.95);
+}
+
+// Progreso físico de la hoja (0 = a la derecha, 1 = a la izquierda).
+function dragProgress(d, x) {
+    const moved = d.dir > 0 ? d.startX - x : x - d.startX;
+    const q = clamp(moved / dragSpan(), 0, 1);
+
+    return d.dir > 0 ? q : 1 - q;
+}
+
+function beginDrag(dir, startX) {
+    if (!pdfDocument || busy || drag) return false;
+
+    const target = dir > 0 ? nextStart(currentPage) : prevStart(currentPage);
+
+    if (dir > 0 ? target > numPages : currentPage <= 1) return false;
+
+    busy = true;
+    clearTimeout(settleTimer);
+    updateControls();
+    restartUITimer();
+
+    const d = {
+        dir,
+        target,
+        startX,
+        p: dir > 0 ? 0 : 1,
+        state: null,
+        raf: 0,
+        ending: false,
+        samples: [{ t: performance.now(), x: startX }]
+    };
+
+    d.prepared = prepareCurl(dir, target)
+        .then(state => {
+            d.state = state;
+            showCurl(d.p);
+            return state;
+        })
+        .catch(error => {
+            return null;
+        });
+
+    drag = d;
+    return true;
+}
+
+function updateDrag(x) {
+    const d = drag;
+    if (!d || d.ending) return;
+
+    d.p = dragProgress(d, x);
+
+    d.samples.push({ t: performance.now(), x });
+    if (d.samples.length > 8) d.samples.shift();
+
+    if (d.state && !d.raf) {
+        d.raf = requestAnimationFrame(() => {
+            d.raf = 0;
+            if (!d.ending) curl.draw(d.p);
+        });
+    }
+}
+
+async function endDrag(cancelled) {
+    const d = drag;
+    if (!d || d.ending) return;
+
+    d.ending = true;
+    cancelAnimationFrame(d.raf);
+
+    try {
+        const state = await d.prepared;
+
+        if (!state) {
+            hideCurl();
+            await repaintView();
+            return;
         }
+
+        const q = d.dir > 0 ? d.p : 1 - d.p;
+
+        // Velocidad reciente del dedo (px/ms), positiva hacia completar.
+        const now = performance.now();
+        const recent = d.samples.filter(s => now - s.t < 120);
+        let toward = 0;
+
+        if (recent.length >= 2) {
+            const a = recent[0];
+            const b = recent[recent.length - 1];
+            const v = (b.x - a.x) / Math.max(1, b.t - a.t);
+            toward = d.dir > 0 ? -v : v;
+        }
+
+        const complete = !cancelled && (
+            (q > 0.35 && toward > -0.25) ||
+            (toward > FLICK_SPEED && q > 0.05)
+        );
+
+        const to = complete ? (d.dir > 0 ? 1 : 0) : (d.dir > 0 ? 0 : 1);
+        const remaining = Math.abs(to - d.p);
+
+        await animateCurl(
+            d.p,
+            to,
+            Math.max(160, TURN_MS * 0.75 * remaining),
+            easeOut
+        );
+
+        if (complete) {
+            commitCurl(state);
+        } else {
+            hideCurl();
+        }
+
+    } catch (error) {
+        hideCurl();
+        showMessage('No se pudo completar el gesto de cambio de página.', true);
+        await repaintView();
+    } finally {
+        drag = null;
+        endBusy();
     }
 }
 
@@ -902,7 +1119,7 @@ if (typeof ResizeObserver !== 'undefined') {
 /* ------------------------------------------------------------------ */
 
 function openPicker() {
-    fileInput.click();
+    if (!busy) fileInput.click();
 }
 
 $('openButton').addEventListener('click', openPicker);
@@ -913,38 +1130,95 @@ fileInput.addEventListener('change', async event => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (file.type !== 'application/pdf' &&
-        !file.name.toLowerCase().endsWith('.pdf')) {
+    // Evita que una selección anterior termine sobrescribiendo una más reciente.
+    const generation = ++pdfLoadGeneration;
+    const previousTask = pdfLoadingTask;
+    pdfLoadingTask = null;
+
+    if (previousTask) {
+        try { await previousTask.destroy(); } catch (_) { /* cancelación best-effort */ }
+    }
+    if (generation !== pdfLoadGeneration) return;
+
+    const hasPdfExtension = file.name.toLowerCase().endsWith('.pdf');
+    if (file.type !== 'application/pdf' && !hasPdfExtension) {
         showMessage('Selecciona un archivo PDF válido.', true);
+        fileInput.value = '';
+        busy = false;
+        updateControls();
+        return;
+    }
+
+    if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_PDF_BYTES) {
+        showMessage('El archivo está vacío o supera el límite permitido de 50 MB.', true);
+        fileInput.value = '';
+        busy = false;
+        updateControls();
         return;
     }
 
     busy = true;
     updateControls();
-    showMessage('Abriendo PDF…');
+    showMessage('Validando y abriendo PDF…');
+
+    let localLoadingTask = null;
+    let newDocument = null;
 
     try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        // La extensión y el MIME son indicios, no una validación del formato.
+        const header = await file.slice(0, 1024).text();
+        if (generation !== pdfLoadGeneration) return;
+        if (!header.includes('%PDF-')) throw new Error('INVALID_PDF');
 
-        const loadingTask = pdfjsLib.getDocument({ data: bytes });
-        const newDocument = await loadingTask.promise;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (generation !== pdfLoadGeneration) return;
+
+        localLoadingTask = pdfjsLib.getDocument({
+            data: bytes,
+            isEvalSupported: false,
+            enableXfa: false,
+            stopAtErrors: true
+        });
+        pdfLoadingTask = localLoadingTask;
+
+        newDocument = await localLoadingTask.promise;
+        if (pdfLoadingTask === localLoadingTask) pdfLoadingTask = null;
+        if (generation !== pdfLoadGeneration) {
+            await newDocument.destroy();
+            return;
+        }
+
+        if (!Number.isInteger(newDocument.numPages) ||
+            newDocument.numPages < 1 ||
+            newDocument.numPages > MAX_PDF_PAGES) {
+            await newDocument.destroy();
+            newDocument = null;
+            throw new Error('PDF_PAGE_LIMIT');
+        }
+
+        // Cargar la primera página antes de sustituir el documento actualmente visible.
+        const firstPage = await newDocument.getPage(1);
+        if (generation !== pdfLoadGeneration) {
+            await newDocument.destroy();
+            newDocument = null;
+            return;
+        }
+        const firstViewport = firstPage.getViewport({ scale: 1 });
 
         const oldDocument = pdfDocument;
-
         docId += 1;
         clearBitmapCache();
         pageSizes.clear();
 
-        pdfDocument = newDocument;
-        numPages = newDocument.numPages;
-
-        if (oldDocument) oldDocument.destroy();
-
-        const firstPage = await newDocument.getPage(1);
-        const firstViewport = firstPage.getViewport({ scale: 1 });
-
         refAspect = firstViewport.width / firstViewport.height;
         pageSizes.set(1, { w: firstViewport.width, h: firstViewport.height });
+
+        pdfDocument = newDocument;
+        numPages = newDocument.numPages;
+        newDocument = null;
+
+        // La limpieza del anterior no bloquea la inicialización del documento nuevo.
+        if (oldDocument) oldDocument.destroy().catch(() => {});
 
         currentPage = 1;
         zoom = 1;
@@ -954,29 +1228,36 @@ fileInput.addEventListener('change', async event => {
         lastSignature = '';
 
         $('documentName').textContent = file.name;
-        clearTurnClasses();
+        hideCurl();
 
         welcome.hidden = true;
         reader.hidden = false;
 
         await layoutAndRender();
+        if (generation === pdfLoadGeneration) showMessage('');
 
-        showMessage('');
-
-    } catch (error) {
-        console.error('Error al abrir PDF:', error);
-        showMessage(
-            'No se pudo abrir el PDF: ' + (error.message || 'Error desconocido'),
-            true
-        );
+    } catch (_) {
+        if (generation === pdfLoadGeneration) {
+            showMessage(
+                'No se pudo abrir el PDF. Comprueba que el archivo sea válido y no exceda los límites permitidos.',
+                true
+            );
+        }
     } finally {
-        busy = false;
-        fileInput.value = '';
-        updateControls();
+        if (newDocument) {
+            try { await newDocument.destroy(); } catch (_) { /* limpieza best-effort */ }
+        }
+        if (pdfLoadingTask === localLoadingTask) pdfLoadingTask = null;
 
-        if (pendingLayout) {
-            pendingLayout = false;
-            scheduleLayout(0);
+        if (generation === pdfLoadGeneration) {
+            busy = false;
+            fileInput.value = '';
+            updateControls();
+
+            if (pendingLayout) {
+                pendingLayout = false;
+                scheduleLayout(0);
+            }
         }
     }
 });
@@ -1070,6 +1351,14 @@ stage.addEventListener('touchstart', event => {
 }, { passive: true });
 
 stage.addEventListener('touchmove', event => {
+    if (drag) {
+        if (event.touches.length === 1) {
+            event.preventDefault();
+            updateDrag(event.touches[0].clientX);
+        }
+        return;
+    }
+
     if (!gesture || !pdfDocument || busy) return;
 
     if (event.touches.length === 2 && gesture.mode === 'pinch') {
@@ -1110,12 +1399,20 @@ stage.addEventListener('touchmove', event => {
 
     } else if (event.touches.length === 1 && gesture.mode === 'tap') {
         const touch = event.touches[0];
+        const dx = touch.clientX - gesture.startX;
+        const dy = touch.clientY - gesture.startY;
 
-        if (Math.hypot(
-            touch.clientX - gesture.startX,
-            touch.clientY - gesture.startY
-        ) > TAP_MAX_MOVE) {
+        if (Math.hypot(dx, dy) > TAP_MAX_MOVE) {
             gesture.moved = true;
+        }
+
+        // Movimiento horizontal: se despega la hoja y sigue al dedo.
+        if (Math.abs(dx) > DRAG_START && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            if (beginDrag(dx < 0 ? 1 : -1, gesture.startX)) {
+                gesture.mode = 'drag';
+                updateDrag(touch.clientX);
+                event.preventDefault();
+            }
         }
     }
 }, { passive: false });
@@ -1125,6 +1422,16 @@ stage.addEventListener('touchend', event => {
 
     const previous = gesture;
     suppressClickUntil = Date.now() + 600;
+
+    if (drag) {
+        if (event.touches.length === 0) {
+            gesture = null;
+            endDrag(false);
+        }
+
+        if (event.cancelable) event.preventDefault();
+        return;
+    }
 
     if (previous.mode === 'tap') {
         const touch = event.changedTouches[0];
@@ -1165,6 +1472,12 @@ stage.addEventListener('touchend', event => {
 
 stage.addEventListener('touchcancel', () => {
     gesture = null;
+
+    if (drag) {
+        endDrag(true);
+        return;
+    }
+
     scheduleSettle(160);
 }, { passive: true });
 
@@ -1340,7 +1653,7 @@ legalLinks.addEventListener('click', async event => {
         legalText.textContent = await response.text();
     } catch (error) {
         legalText.textContent =
-            'No se pudo cargar el documento. ' + error.message;
+            'No se pudo cargar el documento solicitado.';
     }
 });
 
