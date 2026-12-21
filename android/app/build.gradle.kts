@@ -33,8 +33,24 @@ val packageWebAssets by tasks.registering(Sync::class) {
     into(webAssetsDir)
 }
 
-tasks.named("preBuild").configure {
-    dependsOn(packageWebAssets)
+// F-Droid builds use the already bundled, reviewed web assets and must not
+// invoke npm or access the network during the Android build.
+val useBundledWebAssets = providers.gradleProperty("flip.useBundledWebAssets")
+    .map { it.toBoolean() }
+    .getOrElse(false)
+
+if (useBundledWebAssets) {
+    val requiredWebEntry = webAssetsDir.file("index.html").asFile
+    if (!requiredWebEntry.isFile) {
+        throw GradleException(
+            "Bundled web assets are missing: ${requiredWebEntry}. " +
+                "Include android/app/src/main/assets from the source tree."
+        )
+    }
+} else {
+    tasks.named("preBuild").configure {
+        dependsOn(packageWebAssets)
+    }
 }
 
 val signingStorePath = System.getenv("FLIP_KEYSTORE_PATH")
@@ -57,8 +73,8 @@ android {
         applicationId = "com.secopsmx.flip"
         minSdk = 23
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.3.2"
+        versionCode = 7
+        versionName = "1.3.5"
     }
 
     compileOptions {
