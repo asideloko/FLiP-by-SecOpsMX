@@ -34,6 +34,25 @@ El APK resultante se encuentra en:
 
     android/app/build/outputs/apk/debug/app-debug.apk
 
+## Construcción con recursos web ya incorporados (modo sin npm)
+
+El repositorio incluye los recursos web compilados en
+`android/app/src/main/assets/`. Para compilar Android sin ejecutar npm ni Vite:
+
+    cd android
+    ./gradlew -Pflip.useBundledWebAssets=true assembleDebug
+
+Este modo utiliza los recursos incluidos en el árbol de fuentes y falla si falta
+`android/app/src/main/assets/index.html`. No reconstruye `web/dist/`.
+El modo normal sigue ejecutando `npm ci`, `npm run build` y la sincronización
+de recursos como antes.
+
+Este modo es el previsto para el build aislado de F-Droid: no ejecuta npm ni
+Vite y utiliza los recursos web incorporados. La receta `Builds` de F-Droid debe
+invocar esta propiedad y debe probarse con `fdroidserver` antes de solicitar la
+inclusión. El APK producido por el proceso de F-Droid se firma posteriormente
+con las claves de F-Droid; no se debe incorporar una keystore upstream.
+
 ## Construcción web independiente
 
 Desde la raíz del repositorio:

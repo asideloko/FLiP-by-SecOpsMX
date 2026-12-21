@@ -131,21 +131,31 @@ Los componentes de terceros conservan sus respectivas licencias y condiciones de
 
 La licencia del código fuente no concede derechos de uso sobre el nombre, logotipo ni identidad visual de FLiP.
 
+## Preparación de distribución en F-Droid
+
+Los textos de la ficha de tienda en español se encuentran en
+`fastlane/metadata/android/es-ES/`. El borrador de metadatos y el registro
+de tareas pendientes para F-Droid están en `fdroid/`.
+
+**Estado:** versión fuente preparada como `1.3.5` para revisión y publicación.
+La compilación específica de F-Droid aún requiere validación con `fdroidserver`;
+consulta `fdroid/README.md` antes de presentar una solicitud.
+
 ## Información del proyecto
 
 | Campo | Información |
 |---|---|
 | Nombre | FLiP |
 | Identificador Android | `com.secopsmx.flip` |
-| Versión de la aplicación | `1.3.1` |
-| Publicación | `v1.3.1` |
+| Versión de la aplicación | `1.3.5` |
+| Publicación | `v1.3.5` |
 | Plataforma | Android |
 | Desarrollo | Kotlin y tecnologías web |
 | Titular | SecOpsMx - G.C.M. |
 
 ## Estado del proyecto
 
-FLiP cuenta con una primera publicación disponible en GitHub Releases.
+La versión fuente preparada actualmente es `1.3.5`. Su publicación oficial requiere crear el tag y el GitHub Release correspondientes.
 
 El repositorio mantiene el código fuente, la documentación y los procedimientos necesarios para continuar su desarrollo.
 

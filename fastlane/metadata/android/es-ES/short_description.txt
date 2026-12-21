@@ -1,0 +1,1 @@
+Lector de documentos PDF con efecto de paso de página.

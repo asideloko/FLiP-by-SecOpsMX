@@ -1,0 +1,11 @@
+FLiP es un lector de documentos PDF para Android con una interfaz de lectura tipo libro.
+
+Funciones disponibles:
+* Abrir archivos PDF mediante el selector de documentos de Android.
+* Visualizar documentos PDF en el dispositivo.
+* Navegar entre páginas y saltar a una página indicada.
+* Cambiar la animación de paso de página.
+* Ampliar, reducir y restablecer el zoom.
+* Usar la interfaz en orientación vertical u horizontal.
+
+La aplicación integra PDF.js para interpretar y representar los documentos.

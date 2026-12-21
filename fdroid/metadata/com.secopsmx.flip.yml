@@ -1,0 +1,24 @@
+Categories:
+  - Reading
+License: MIT
+AuthorName: SecOpsMx - G.C.M.
+WebSite: https://github.com/asideloko/FLiP-by-SecOpsMX
+SourceCode: https://github.com/asideloko/FLiP-by-SecOpsMX
+IssueTracker: https://github.com/asideloko/FLiP-by-SecOpsMX/issues
+Changelog: https://github.com/asideloko/FLiP-by-SecOpsMX/releases
+
+Name: FLiP
+Summary: Lector de documentos PDF con efecto de paso de página
+Description: |
+  FLiP es un lector de documentos PDF para Android con una interfaz
+  de lectura tipo libro. Permite abrir archivos mediante el selector
+  de documentos de Android, navegar entre páginas, saltar a una página
+  indicada, cambiar la animación de paso de página y controlar el zoom.
+
+  La aplicación integra PDF.js para interpretar y representar documentos PDF.
+
+RepoType: git
+Repo: https://github.com/asideloko/FLiP-by-SecOpsMX.git
+CurrentVersion: 1.3.5
+CurrentVersionCode: 7
+UpdateCheckMode: None
