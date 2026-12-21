@@ -7,9 +7,7 @@ Thumbs.db
 **/local.properties
 
 web/node_modules/
-web/dist/
 
-android/app/src/main/assets/
 
 *.apk
 *.aab

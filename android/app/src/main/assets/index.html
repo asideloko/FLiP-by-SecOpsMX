@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:;">
+  <title>FLiP by SecOpsMX</title>
+  <script type="module" crossorigin src="./assets/index-CIroMNFL.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DDH99l63.css">
+</head>
+<body>
+  <main class="app-shell">
+
+    <header class="topbar">
+      <button id="openButton" class="open-button" type="button" aria-label="Abrir PDF">＋</button>
+      <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden>
+    </header>
+
+    <section id="welcome" class="welcome-panel">
+      <button id="welcomeOpenButton" class="welcome-button" type="button">
+        Abrir PDF
+      </button>
+    </section>
+
+    <section id="reader" class="reader" hidden>
+
+      <div class="document-heading">
+        <h2 id="documentName">Documento PDF</h2>
+        <button id="changeFileButton" type="button">Cambiar PDF</button>
+      </div>
+
+      <!-- Área de lectura. En vertical termina encima de los botones;
+           en horizontal ocupa toda la pantalla. -->
+      <div id="stage" class="book-stage">
+        <div id="zoomLayer" class="zoom-layer">
+          <div id="book" class="book">
+
+            <!-- Páginas de destino (se ven al levantar la hoja). -->
+            <div id="underL" class="paper under-page under-left" hidden><canvas></canvas></div>
+            <div id="underR" class="paper under-page under-right"><canvas></canvas></div>
+
+            <!-- Hojas visibles. La derecha es la única en modo una página. -->
+            <div id="leafL" class="paper turn-page leaf-left" hidden><canvas></canvas></div>
+            <div id="leafR" class="paper turn-page leaf-right"><canvas></canvas></div>
+
+          </div>
+        </div>
+      </div>
+
+      <div id="controlsBar" class="controls-bar">
+
+        <div class="zoom-controls">
+          <div id="effectWrap" class="effect-wrap">
+            <button id="effectButton" type="button" aria-label="Animación de página"
+                    aria-haspopup="menu" aria-expanded="false" aria-controls="effectMenu">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
+                   stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                   stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 3h8l5 5v10a3 3 0 0 1-3 3H6z"/>
+                <path d="M14 3v5h5"/>
+                <path d="M9 13h6M9 17h4"/>
+              </svg>
+            </button>
+            <div id="effectMenu" class="effect-menu" role="menu"
+                 aria-label="Animación de página" hidden></div>
+          </div>
+          <button id="zoomOutButton" type="button" aria-label="Reducir zoom">−</button>
+          <span id="zoomValue" class="zoom-value">100%</span>
+          <button id="zoomInButton" type="button" aria-label="Aumentar zoom">+</button>
+          <button id="zoomResetButton" type="button" aria-label="Restablecer zoom">↺</button>
+        </div>
+
+        <div class="controls">
+          <button id="prevButton" type="button" aria-label="Anterior">‹</button>
+
+          <button id="pageButton" class="page-status" type="button"
+                  aria-label="Ir a una página">
+            <span id="pageNumber">1</span>
+            <span class="sep">/</span>
+            <span id="pageCount">0</span>
+          </button>
+
+          <button id="nextButton" type="button" aria-label="Siguiente">›</button>
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- Salto directo a una página. -->
+    <div id="jumpOverlay" class="jump-overlay" hidden role="dialog"
+         aria-modal="true" aria-labelledby="jumpTitle">
+      <div class="jump-dialog">
+        <label id="jumpTitle" for="jumpInput">Ir a la página</label>
+        <div class="jump-row">
+          <input id="jumpInput" type="text" inputmode="numeric"
+                 pattern="[0-9]*" autocomplete="off" enterkeyhint="go">
+          <span id="jumpTotal" class="jump-total"></span>
+        </div>
+        <p id="jumpError" class="jump-error" hidden></p>
+        <div class="jump-actions">
+          <button id="jumpCancel" type="button">Cancelar</button>
+          <button id="jumpGo" type="button" class="primary">Ir</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="message" role="status" aria-live="polite"></div>
+
+  </main>
+
+</body>
+</html>
