@@ -48,6 +48,10 @@ FLiP tiene un propósito concreto: abrir, visualizar y recorrer documentos PDF, 
 - Selector de animaciones para elegir cómo pasar la página, con velocidad ajustable.
 - En horizontal, vista de libro abierto con dos páginas.
 
+## Demostración
+
+https://github.com/user-attachments/assets/e619636b-f385-48ef-a9ea-c4f1ef1f6a74
+
 ## Arquitectura y tecnologías
 
 | Tecnología | Función |
