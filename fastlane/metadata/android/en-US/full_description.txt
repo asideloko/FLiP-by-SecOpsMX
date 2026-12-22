@@ -1,0 +1,1 @@
+FLiP is a PDF reader for Android with a book-like interface. Open local files, turn pages with animations and zoom up to 4x. PDF rendering uses PDF.js.
