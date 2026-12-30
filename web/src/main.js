@@ -1,6 +1,9 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import './style.css';
+import { createInkAnnotationData, hexToRgb, constrainToHorizontal } from './inkAnnotations.js';
+import { flattenInk } from './flattenInk.js';
+import { findStrokeToErase } from './inkEraser.js';
 import {
     EFFECTS, DEFAULT_EFFECT, effectById,
     SPEEDS, DEFAULT_SPEED, speedById
@@ -41,6 +44,16 @@ const canvases = {
     underR: under.R.querySelector('canvas')
 };
 
+// La capa de anotación acompaña al canvas de cada hoja visible.
+const annotationLayers = new Map();
+for (const key of ['leafL', 'leafR']) {
+    const overlay = document.createElement('canvas');
+    overlay.className = 'annotation-canvas';
+    overlay.dataset.layer = key;
+    leaf[key === 'leafL' ? 'L' : 'R'].appendChild(overlay);
+    annotationLayers.set(key, overlay);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Constantes y estado                                               */
 /* ------------------------------------------------------------------ */
@@ -62,7 +75,18 @@ const CACHE_MAX_ENTRIES = 8;
 const CACHE_MAX_BYTES = 160 * 1024 * 1024;
 
 let pdfDocument = null;
+let currentPdfFile = null;
 let pdfLoadingTask = null;
+let annotationMode = false;
+let annotationTool = null; // 'draw' o 'erase' mientras el modo de anotación está activo.
+let annotationColor = '#ffeb3b';
+let annotationThickness = 9;
+let annotationOpacity = 0.38;
+let annotationStrokes = new Map();
+let annotationCounter = 0;
+let activeStroke = null;
+let hasAnnotations = false;
+let unsavedAnnotations = false;
 let pdfLoadGeneration = 0;
 let numPages = 0;
 let docId = 0;
@@ -125,7 +149,14 @@ class LocalFileRangeTransport extends pdfjsLib.PDFDataRangeTransport {
     }
 }
 
-function showMessage(text = '', isError = false) {
+// Los avisos se retiran solos; los de una tarea en curso usan { sticky: true }.
+let messageTimer = 0;
+
+function showMessage(text = '', isError = false, { sticky = false } = {}) {
+    clearTimeout(messageTimer);
+    if (text && !sticky) {
+        messageTimer = setTimeout(() => showMessage(''), isError ? 5000 : 2500);
+    }
     message.textContent = text;
     message.classList.toggle('error', isError);
     message.classList.toggle('visible', Boolean(text));
@@ -411,7 +442,236 @@ async function repaintView() {
         paint(canvases.leafL, mode === 'double' ? left : null),
         paint(canvases.leafR, right)
     ]);
+    await refreshAnnotationLayers();
 }
+
+function pageForLayer(key) {
+    const visible = viewPages(currentPage);
+    return key === 'leafL' ? (mode === 'double' ? visible.left : null) : visible.right;
+}
+
+function overlayContext(overlay, baseCanvas) {
+    const cssW = Number.parseFloat(baseCanvas.style.width) || 1;
+    const cssH = Number.parseFloat(baseCanvas.style.height) || 1;
+    const ratioX = overlay.width / cssW;
+    const ratioY = overlay.height / cssH;
+    const context = overlay.getContext('2d');
+    context.setTransform(ratioX, 0, 0, ratioY, 0, 0);
+    context.clearRect(0, 0, cssW, cssH);
+    return { context, cssW, cssH };
+}
+
+async function redrawAnnotationLayer(key) {
+    const overlay = annotationLayers.get(key);
+    const baseCanvas = canvases[key];
+    const pageNumber = pageForLayer(key);
+    if (!overlay || !baseCanvas || !pageNumber || baseCanvas.style.display === 'none') {
+        if (overlay) overlay.hidden = true;
+        return;
+    }
+
+    overlay.hidden = false;
+    overlay.width = Math.max(1, baseCanvas.width);
+    overlay.height = Math.max(1, baseCanvas.height);
+    overlay.style.width = baseCanvas.style.width;
+    overlay.style.height = baseCanvas.style.height;
+    overlay.style.left = baseCanvas.style.left;
+    overlay.style.top = baseCanvas.style.top;
+    overlay.style.pointerEvents = annotationMode ? 'auto' : 'none';
+
+    const { context, cssW, cssH } = overlayContext(overlay, baseCanvas);
+    const strokes = annotationStrokes.get(pageNumber) || [];
+    if (!strokes.length && !(activeStroke?.pageNumber === pageNumber)) return;
+
+    const documentRef = pdfDocument;
+    const documentToken = docId;
+    const page = await documentRef.getPage(pageNumber);
+    if (documentToken !== docId || documentRef !== pdfDocument) return;
+    const viewport = page.getViewport({ scale: 1 });
+    const drawPoints = (points, color, opacity, thickness) => {
+        if (!points || points.length < 4) return;
+        context.save();
+        context.strokeStyle = color;
+        context.globalAlpha = opacity;
+        context.lineWidth = thickness;
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        context.beginPath();
+        for (let i = 0; i < points.length; i += 2) {
+            const [vx, vy] = viewport.convertToViewportPoint(points[i], points[i + 1]);
+            const x = vx * cssW / viewport.width;
+            const y = vy * cssH / viewport.height;
+            if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
+        }
+        context.stroke();
+        context.restore();
+    };
+
+    for (const stroke of strokes) {
+        drawPoints(stroke.points, stroke.color, stroke.opacity,
+            stroke.thickness * cssW / viewport.width);
+    }
+
+    if (activeStroke?.pageNumber === pageNumber && activeStroke.displayPoints.length) {
+        context.save();
+        context.strokeStyle = activeStroke.color;
+        context.globalAlpha = activeStroke.opacity;
+        context.lineWidth = activeStroke.thickness;
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        context.beginPath();
+        activeStroke.displayPoints.forEach((point, index) => {
+            if (index === 0) context.moveTo(point.x, point.y);
+            else context.lineTo(point.x, point.y);
+        });
+        context.stroke();
+        context.restore();
+    }
+}
+
+async function refreshAnnotationLayers() {
+    if (!pdfDocument) return;
+    await Promise.all(['leafL', 'leafR'].map(redrawAnnotationLayer));
+}
+
+async function eraseAnnotationAt(pageNumber, displayPoint, baseCanvas) {
+    const documentRef = pdfDocument;
+    const documentToken = docId;
+    if (!documentRef) return;
+    const strokes = annotationStrokes.get(pageNumber) || [];
+    if (!strokes.length) return;
+
+    const page = await documentRef.getPage(pageNumber);
+    if (documentToken !== docId || documentRef !== pdfDocument) return;
+    const viewport = page.getViewport({ scale: 1 });
+    const rect = baseCanvas.getBoundingClientRect();
+    const cssW = Number.parseFloat(baseCanvas.style.width) || rect.width;
+    const cssH = Number.parseFloat(baseCanvas.style.height) || rect.height;
+    const projectPoint = (pdfX, pdfY) => {
+        const [viewX, viewY] = viewport.convertToViewportPoint(pdfX, pdfY);
+        return { x: viewX * cssW / viewport.width, y: viewY * cssH / viewport.height };
+    };
+    const index = findStrokeToErase(strokes, displayPoint, projectPoint, 20);
+    if (index < 0) {
+        showMessage('No hay un trazo cerca para borrar.');
+        return;
+    }
+
+    const [removed] = strokes.splice(index, 1);
+    if (removed?.key) {
+        documentRef.annotationStorage.remove(`pdfjs_internal_editor_${removed.key}`);
+    }
+    if (strokes.length) annotationStrokes.set(pageNumber, strokes);
+    else annotationStrokes.delete(pageNumber);
+    hasAnnotations = [...annotationStrokes.values()].some(items => items.length > 0);
+    inkSaveButton.hidden = !hasAnnotations;
+    unsavedAnnotations = hasAnnotations;
+    showMessage('Trazo borrado.');
+    await refreshAnnotationLayers();
+}
+
+function clientPointForOverlay(event, overlay, baseCanvas) {
+    const rect = baseCanvas.getBoundingClientRect();
+    const cssW = Number.parseFloat(baseCanvas.style.width) || rect.width;
+    const cssH = Number.parseFloat(baseCanvas.style.height) || rect.height;
+    return {
+        x: clamp((event.clientX - rect.left) * cssW / rect.width, 0, cssW),
+        y: clamp((event.clientY - rect.top) * cssH / rect.height, 0, cssH)
+    };
+}
+
+function attachAnnotationEvents(key, overlay) {
+    const baseCanvas = canvases[key];
+    overlay.addEventListener('pointerdown', event => {
+        if (!annotationMode || !pdfDocument || busy || !event.isPrimary) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const pageNumber = pageForLayer(key);
+        if (!pageNumber) return;
+        const point = clientPointForOverlay(event, overlay, baseCanvas);
+        if (annotationTool === 'erase') {
+            eraseAnnotationAt(pageNumber, point, baseCanvas).catch(() => {
+                showMessage('No se pudo borrar el trazo.', true);
+            });
+            return;
+        }
+        activeStroke = {
+            pageNumber, pointerId: event.pointerId, color: annotationColor,
+            opacity: annotationOpacity, thickness: annotationThickness,
+            displayPoints: [point]
+        };
+        overlay.setPointerCapture(event.pointerId);
+        redrawAnnotationLayer(key).catch(() => {});
+    });
+
+    overlay.addEventListener('pointermove', event => {
+        if (!annotationMode || !activeStroke || activeStroke.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const rawPoint = clientPointForOverlay(event, overlay, baseCanvas);
+        const point = constrainToHorizontal(activeStroke.displayPoints[0], rawPoint);
+        const previous = activeStroke.displayPoints.at(-1);
+        if (Math.abs(point.x - previous.x) < 1.2) return;
+        activeStroke.displayPoints.push(point);
+        redrawAnnotationLayer(key).catch(() => {});
+    });
+
+    const finishStroke = async event => {
+        if (!activeStroke || activeStroke.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const stroke = activeStroke;
+        activeStroke = null;
+        if (stroke.displayPoints.length >= 2) {
+            try {
+                const documentRef = pdfDocument;
+                const documentToken = docId;
+                const page = await documentRef.getPage(stroke.pageNumber);
+                if (documentToken !== docId || documentRef !== pdfDocument) return;
+                const viewport = page.getViewport({ scale: 1 });
+                const rect = baseCanvas.getBoundingClientRect();
+                const cssW = Number.parseFloat(baseCanvas.style.width) || rect.width;
+                const cssH = Number.parseFloat(baseCanvas.style.height) || rect.height;
+                const points = [];
+                for (const point of stroke.displayPoints) {
+                    const [pdfX, pdfY] = viewport.convertToPdfPoint(
+                        point.x * viewport.width / cssW,
+                        point.y * viewport.height / cssH
+                    );
+                    points.push(pdfX, pdfY);
+                }
+                const thicknessPdf = stroke.thickness * viewport.width / cssW;
+                const saved = {
+                    points, color: stroke.color, opacity: stroke.opacity,
+                    thickness: thicknessPdf, key: `flip-ink-${docId}-${++annotationCounter}`
+                };
+                const list = annotationStrokes.get(stroke.pageNumber) || [];
+                list.push(saved);
+                annotationStrokes.set(stroke.pageNumber, list);
+                const data = createInkAnnotationData({
+                    pageIndex: stroke.pageNumber - 1, points,
+                    color: hexToRgb(stroke.color), opacity: stroke.opacity,
+                    thickness: thicknessPdf, rotation: viewport.rotation
+                });
+                documentRef.annotationStorage.setValue(
+                    `pdfjs_internal_editor_${saved.key}`, data
+                );
+                hasAnnotations = true;
+                unsavedAnnotations = true;
+                $('inkSaveButton').hidden = false;
+                showMessage('Resaltado agregado. Guarda una copia para conservarlo.');
+            } catch (error) {
+                showMessage('No se pudo registrar el resaltado en esta página.', true);
+            }
+        }
+        await refreshAnnotationLayers();
+    };
+
+    overlay.addEventListener('pointerup', finishStroke);
+    overlay.addEventListener('pointercancel', finishStroke);
+}
+
+for (const [key, overlay] of annotationLayers) attachAnnotationEvents(key, overlay);
 
 // Deja listas en caché las páginas de las vistas vecinas.
 function warmNeighbors() {
@@ -443,6 +703,166 @@ const zoomInButton = $('zoomInButton');
 const zoomResetButton = $('zoomResetButton');
 const zoomValue = $('zoomValue');
 
+const inkButton = $('inkButton');
+const inkEraseButton = $('inkEraseButton');
+const inkTools = $('inkTools');
+const inkColorInput = $('inkColor');
+const inkThicknessInput = $('inkThickness');
+const inkSaveButton = $('inkSaveButton');
+
+function setAnnotationMode(enabled, tool = 'draw') {
+    annotationMode = Boolean(enabled && pdfDocument);
+    annotationTool = annotationMode ? tool : null;
+    activeStroke = null;
+    const drawing = annotationMode && annotationTool === 'draw';
+    const erasing = annotationMode && annotationTool === 'erase';
+    inkButton.setAttribute('aria-pressed', String(drawing));
+    inkButton.setAttribute('aria-label', drawing ? 'Desactivar resaltador' : 'Activar resaltador');
+    inkEraseButton.setAttribute('aria-pressed', String(erasing));
+    inkEraseButton.setAttribute('aria-label', erasing ? 'Desactivar borrador' : 'Activar borrador');
+    inkTools.hidden = !drawing;
+    app.classList.toggle('annotation-mode', annotationMode);
+    app.classList.toggle('annotation-erase-mode', erasing);
+    if (annotationMode) {
+        clearTimeout(uiTimer);
+        app.classList.remove('ui-hidden');
+        closeEffectMenu();
+    } else {
+        restartUITimer();
+    }
+    updateControls();
+    refreshAnnotationLayers().catch(() => {});
+}
+
+inkButton.addEventListener('click', () => {
+    if (annotationMode && annotationTool === 'draw') setAnnotationMode(false);
+    else setAnnotationMode(true, 'draw');
+});
+inkEraseButton.addEventListener('click', () => {
+    if (annotationMode && annotationTool === 'erase') setAnnotationMode(false);
+    else setAnnotationMode(true, 'erase');
+});
+inkColorInput.addEventListener('input', () => { annotationColor = inkColorInput.value; });
+inkThicknessInput.addEventListener('input', () => { annotationThickness = Number(inkThicknessInput.value); });
+
+function savePdfThroughAndroid(bytes, filename) {
+    const bridge = window.flipNative;
+    if (!bridge?.postMessage || !bridge?.addEventListener) {
+        return Promise.reject(new Error('Native save channel unavailable'));
+    }
+
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        let sending = false;
+        const timeout = setTimeout(() => {
+            try { bridge.postMessage(JSON.stringify({ type: 'save-abort' })); } catch { /* best effort */ }
+            finish(new Error('Save timed out'));
+        }, 10 * 60 * 1000);
+        const cleanup = () => {
+            clearTimeout(timeout);
+            bridge.removeEventListener('message', onMessage);
+        };
+        const finish = error => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            if (error) reject(error); else resolve();
+        };
+        const onMessage = async event => {
+            const status = event.data;
+            if (status === 'ready' && !sending) {
+                sending = true;
+                try {
+                    const chunkSize = 48 * 1024;
+                    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+                        const chunk = bytes.subarray(offset, Math.min(bytes.length, offset + chunkSize));
+                        let binary = '';
+                        for (let index = 0; index < chunk.length; index++) {
+                            binary += String.fromCharCode(chunk[index]);
+                        }
+                        bridge.postMessage(JSON.stringify({
+                            type: 'save-chunk', data: btoa(binary)
+                        }));
+                    }
+                    bridge.postMessage(JSON.stringify({ type: 'save-finish' }));
+                } catch (error) {
+                    bridge.postMessage(JSON.stringify({ type: 'save-abort' }));
+                    finish(error);
+                }
+            } else if (status === 'complete') {
+                finish();
+            } else if (status === 'cancelled') {
+                finish(new Error('Save cancelled'));
+            } else if (typeof status === 'string' && status.startsWith('error:')) {
+                finish(new Error(status));
+            }
+        };
+        bridge.addEventListener('message', onMessage);
+        try {
+            bridge.postMessage(JSON.stringify({
+                type: 'save-start', filename, size: bytes.byteLength
+            }));
+        } catch (error) {
+            finish(error);
+        }
+    });
+}
+
+async function saveAnnotatedCopy() {
+    if (!pdfDocument || !hasAnnotations) return;
+    if (typeof pdfDocument.saveDocument !== 'function') {
+        showMessage('Esta versión de PDF.js no permite guardar anotaciones.', true);
+        return;
+    }
+    inkSaveButton.disabled = true;
+    // Si se dibuja o borra mientras se guarda, el documento sigue pendiente.
+    const revision = JSON.stringify([...annotationStrokes]);
+    const savedDocId = docId;
+    showMessage('Generando copia PDF con los resaltados…', false, { sticky: true });
+    try {
+        let bytes;
+        try {
+            bytes = await flattenInk(await currentPdfFile.arrayBuffer(), annotationStrokes);
+        } catch (error) {
+            // PDF cifrado o no compatible: se conserva como anotación.
+            console.warn('flattenInk:', error);
+            bytes = await pdfDocument.saveDocument();
+        }
+        const originalName = currentPdfFile?.name || 'documento.pdf';
+        const baseName = originalName.replace(/\.pdf$/i, '');
+        const outputName = `${baseName}_anotado.pdf`;
+        if (window.flipNative?.postMessage) {
+            await savePdfThroughAndroid(bytes, outputName);
+        } else {
+            const blob = new Blob([bytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = outputName;
+            anchor.style.display = 'none';
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        }
+        if (savedDocId === docId && revision === JSON.stringify([...annotationStrokes])) {
+            unsavedAnnotations = false;
+        }
+        showMessage('Copia anotada generada. El PDF original permanece intacto.');
+    } catch (error) {
+        if (error?.message === 'Save cancelled') {
+            showMessage('Guardado cancelado.');
+        } else {
+            console.error('saveAnnotatedCopy:', error);
+            showMessage('No se pudo generar la copia anotada. El original no se modificó.', true);
+        }
+    } finally {
+        inkSaveButton.disabled = false;
+    }
+}
+
+inkSaveButton.addEventListener('click', saveAnnotatedCopy);
+
 function updateZoomControls() {
     zoomValue.textContent = `${Math.round(zoom * 100)}%`;
     zoomOutButton.disabled = zoom <= MIN_ZOOM + 0.001;
@@ -456,9 +876,12 @@ function updateControls() {
     $('pageNumber').textContent = loaded ? pageLabel() : '–';
     $('pageCount').textContent = loaded ? numPages : '0';
 
-    $('prevButton').disabled = busy || !hasPrev();
-    $('nextButton').disabled = busy || !hasNext();
-    $('pageButton').disabled = !loaded;
+    $('prevButton').disabled = busy || annotationMode || !hasPrev();
+    $('nextButton').disabled = busy || annotationMode || !hasNext();
+    $('pageButton').disabled = !loaded || annotationMode;
+    $('inkButton').disabled = !loaded || busy;
+    $('inkEraseButton').disabled = !loaded || busy;
+    $('effectButton').disabled = annotationMode;
     $('openButton').disabled = busy;
     $('welcomeOpenButton').disabled = busy;
     $('changeFileButton').disabled = busy;
@@ -474,7 +897,7 @@ let uiTimer = 0;
 let effectMenuOpen = false;   // menú de animaciones (ver más abajo)
 
 function hideUI() {
-    if (isLandscape && pdfDocument && !jumpOpen && !isLegalOpen() && !effectMenuOpen) {
+    if (isLandscape && pdfDocument && !annotationMode && !jumpOpen && !isLegalOpen() && !effectMenuOpen) {
         app.classList.add('ui-hidden');
     }
 }
@@ -482,7 +905,7 @@ function hideUI() {
 function restartUITimer() {
     clearTimeout(uiTimer);
 
-    if (!isLandscape || !pdfDocument || jumpOpen || isLegalOpen() || effectMenuOpen) return;
+    if (!isLandscape || !pdfDocument || annotationMode || jumpOpen || isLegalOpen() || effectMenuOpen) return;
 
     uiTimer = setTimeout(hideUI, UI_HIDE_DELAY);
 }
@@ -926,6 +1349,7 @@ function commitCurl(state) {
     blit(canvases.underR, null);
 
     hideCurl();
+    refreshAnnotationLayers().catch(() => {});
 }
 
 function animateCurl(from, to, duration, ease) {
@@ -973,7 +1397,7 @@ function endBusy() {
 }
 
 async function turn(direction) {
-    if (!pdfDocument || busy) return;
+    if (!pdfDocument || busy || annotationMode) return;
 
     const target = direction > 0
         ? nextStart(currentPage)
@@ -1355,7 +1779,10 @@ if (typeof ResizeObserver !== 'undefined') {
 /* ------------------------------------------------------------------ */
 
 function openPicker() {
-    if (!busy) fileInput.click();
+    if (busy) return;
+    if (unsavedAnnotations &&
+        !window.confirm('Tienes resaltados sin guardar. ¿Abrir otro PDF y descartarlos?')) return;
+    fileInput.click();
 }
 
 $('openButton').addEventListener('click', openPicker);
@@ -1395,7 +1822,7 @@ fileInput.addEventListener('change', async event => {
 
     busy = true;
     updateControls();
-    showMessage('Validando y abriendo PDF…');
+    showMessage('Validando y abriendo PDF…', false, { sticky: true });
 
     let localLoadingTask = null;
     let newDocument = null;
@@ -1456,7 +1883,22 @@ fileInput.addEventListener('change', async event => {
         pageSizes.set(1, { w: firstViewport.width, h: firstViewport.height });
 
         pdfDocument = newDocument;
+        currentPdfFile = file;
         numPages = newDocument.numPages;
+        annotationMode = false;
+        annotationTool = null;
+        annotationStrokes = new Map();
+        annotationCounter = 0;
+        hasAnnotations = false;
+        unsavedAnnotations = false;
+        activeStroke = null;
+        $('inkSaveButton').hidden = true;
+        $('inkTools').hidden = true;
+        $('inkButton').setAttribute('aria-pressed', 'false');
+        $('inkButton').setAttribute('aria-label', 'Activar resaltador');
+        $('inkEraseButton').setAttribute('aria-pressed', 'false');
+        $('inkEraseButton').setAttribute('aria-label', 'Activar borrador');
+        app.classList.remove('annotation-mode', 'annotation-erase-mode');
         newDocument = null;
 
         // La limpieza del anterior no bloquea la inicialización del documento nuevo.
@@ -1535,7 +1977,7 @@ function startPan(touch, moved) {
 // Toque simple: izquierda = anterior, derecha = siguiente.
 // En horizontal, el centro muestra u oculta los botones.
 function handleTap(clientX) {
-    if (!pdfDocument || busy) return;
+    if (!pdfDocument || busy || annotationMode) return;
 
     // El toque que cerró el menú de animaciones no debe pasar de página.
     if (Date.now() < swallowTapUntil) return;
@@ -1558,7 +2000,7 @@ function handleTap(clientX) {
 }
 
 stage.addEventListener('touchstart', event => {
-    if (!pdfDocument || busy) return;
+    if (!pdfDocument || busy || annotationMode) return;
 
     if (event.touches.length === 2) {
         const a = event.touches[0];
@@ -1597,6 +2039,7 @@ stage.addEventListener('touchstart', event => {
 }, { passive: true });
 
 stage.addEventListener('touchmove', event => {
+    if (annotationMode) { event.preventDefault(); return; }
     if (drag) {
         if (event.touches.length === 1) {
             event.preventDefault();
@@ -1664,6 +2107,7 @@ stage.addEventListener('touchmove', event => {
 }, { passive: false });
 
 stage.addEventListener('touchend', event => {
+    if (annotationMode) { event.preventDefault(); return; }
     if (!gesture) return;
 
     const previous = gesture;
@@ -1717,6 +2161,7 @@ stage.addEventListener('touchend', event => {
 }, { passive: false });
 
 stage.addEventListener('touchcancel', () => {
+    if (annotationMode) return;
     gesture = null;
 
     if (drag) {
@@ -1729,12 +2174,12 @@ stage.addEventListener('touchcancel', () => {
 
 // Ratón (pruebas en escritorio). Los toques ya se atendieron arriba.
 stage.addEventListener('click', event => {
-    if (Date.now() < suppressClickUntil) return;
+    if (annotationMode || Date.now() < suppressClickUntil) return;
     handleTap(event.clientX);
 });
 
 stage.addEventListener('wheel', event => {
-    if (!pdfDocument || busy || !event.ctrlKey) return;
+    if (!pdfDocument || busy || annotationMode || !event.ctrlKey) return;
 
     event.preventDefault();
     zoomAt(zoom * Math.exp(-event.deltaY * 0.01), event.clientX, event.clientY);
@@ -1824,7 +2269,7 @@ legalPanel.innerHTML = `
             </section>
         </div>
         <footer class="legal-footer">
-            FLiP · Versión 0.1.0
+            FLiP · Versión 1.4.0
         </footer>
     </div>
 `;

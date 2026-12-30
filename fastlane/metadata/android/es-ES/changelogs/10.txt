@@ -1,0 +1,2 @@
+Nuevo resaltador con borrador y guardado de copias PDF visibles en otros lectores.
+Los avisos se ocultan solos y la app incorpora mejoras de seguridad.

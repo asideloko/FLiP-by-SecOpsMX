@@ -11,3 +11,5 @@ Forks may use the MIT-licensed code but must not imply official
 affiliation with or endorsement by SecOpsMx.
 
 This policy does not claim that the FLiP trademark is registered.
+
+Permission is granted to redistribute the unmodified FLiP name and icon as part of unmodified or F-Droid-built copies of this application.

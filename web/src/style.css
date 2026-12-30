@@ -526,6 +526,7 @@ button {
   font-size: 12px;
   text-align: center;
   overflow-wrap: anywhere;
+  pointer-events: none;
 }
 
 #message.visible {
@@ -785,3 +786,96 @@ button {
   font-size: 11px;
   text-align: center;
 }
+
+/* ---------- Resaltador y capa de anotaciones ---------- */
+.ink-wrap {
+  position: relative;
+  display: flex;
+}
+
+.zoom-controls #inkButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.zoom-controls #inkButton[aria-pressed="true"] {
+  border-color: #e5c52b;
+  background: #6b5a13;
+  color: #fff4b0;
+}
+
+.zoom-controls #inkEraseButton[aria-pressed="true"] {
+  border-color: #9b8bc7;
+  background: #493d68;
+  color: #f0eaff;
+}
+
+.ink-tools {
+  position: absolute;
+  z-index: 25;
+  left: 0;
+  bottom: calc(100% + 14px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 190px;
+  padding: 12px;
+  border: 1px solid #555;
+  border-radius: 14px;
+  background: #171717;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+}
+
+.ink-tools[hidden] { display: none; }
+.ink-tools label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #fff;
+  font-size: 12px;
+}
+.ink-tools input[type="color"] {
+  width: 42px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid #555;
+  border-radius: 7px;
+  background: #252525;
+}
+.ink-tools input[type="range"] { width: 105px; accent-color: #e5c52b; }
+
+.zoom-controls #inkSaveButton {
+  width: auto;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #806d22;
+  border-radius: 18px;
+  background: #3a3215;
+  color: #fff0a3;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.zoom-controls #inkSaveButton:disabled { opacity: .5; }
+
+.paper .annotation-canvas {
+  z-index: 4;
+  pointer-events: none;
+  background: transparent;
+  object-fit: fill;
+}
+.annotation-mode .paper .annotation-canvas {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.annotation-mode .book-stage { cursor: crosshair; }
+.annotation-erase-mode .paper .annotation-canvas { cursor: cell; }
+.annotation-erase-mode .book-stage { cursor: cell; }

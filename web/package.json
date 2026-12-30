@@ -1,14 +1,17 @@
 {
   "name": "flip",
-  "version": "1.3.5",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "check:release": "node ../scripts/check-release-metadata.mjs",
+    "test": "node --test"
   },
   "dependencies": {
+    "pdf-lib": "1.17.1",
     "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {

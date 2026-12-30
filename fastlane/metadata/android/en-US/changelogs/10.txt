@@ -1,0 +1,2 @@
+New highlighter with eraser; saved PDF copies show highlights in other readers.
+Messages now dismiss themselves, plus security hardening.

@@ -41,12 +41,12 @@ export const effectById = id =>
 
 /*
  * Velocidad del giro: multiplica la duración propia de cada efecto.
- * "Rápida" equivale a la velocidad de la primera versión.
+ * "Lenta" es la duración completa del efecto; las demás la acortan.
  */
 export const SPEEDS = [
-    { id: 'slow', label: 'Lenta', factor: 1.7 },
-    { id: 'normal', label: 'Normal', factor: 1 },
-    { id: 'fast', label: 'Rápida', factor: 0.6 }
+    { id: 'slow', label: 'Lenta', factor: 1 },
+    { id: 'normal', label: 'Normal', factor: 0.6 },
+    { id: 'fast', label: 'Rápida', factor: 0.35 }
 ];
 
 export const DEFAULT_SPEED = 'normal';

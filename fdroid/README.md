@@ -2,7 +2,7 @@
 
 Este directorio contiene los metadatos descriptivos preliminares de FLiP para
 `fdroiddata/metadata/com.secopsmx.flip.yml`. La versión fuente configurada es
-`1.3.5` (`versionCode` `7`).
+`1.4.0` (`versionCode` `10`).
 
 ## Recursos y compilación
 
@@ -27,11 +27,11 @@ Nunca se deben incluir claves privadas ni contraseñas en el repositorio.
 La preparación de fuentes y metadatos no equivale a una inclusión aprobada ni
 a una compilación F-Droid validada. Antes de presentar un Merge Request: 
 
-1. Confirmar que el tag `v1.3.5` y el commit completo publicados existen y
+1. Confirmar que el tag `v1.4.0` y el commit completo publicados existen y
    corresponden exactamente a este árbol de fuentes.
 2. Ejecutar `fdroid readmeta` y `fdroid lint` con una versión compatible de
    `fdroidserver`.
-3. Probar `fdroid build com.secopsmx.flip --vercode 7` en un entorno de
+3. Probar `fdroid build com.secopsmx.flip --vercode 10` en un entorno de
    construcción F-Droid limpio y sin red durante las fases de build.
 4. Revisar las políticas vigentes sobre recursos web generados e incluidos,
    y comprobar la trazabilidad de las fuentes y licencias de PDF.js/Vite.
@@ -43,8 +43,8 @@ a una compilación F-Droid validada. Antes de presentar un Merge Request:
 ## Identificadores
 
 - Application ID: `com.secopsmx.flip`
-- Versión: `1.3.5`
-- Version code: `7` (siguiente entero respecto al `6` de la fuente base recibida;
+- Versión: `1.4.0`
+- Version code: `10` (siguiente entero respecto al `6` de la fuente base recibida;
   confirmar que no se haya publicado otro código superior en otro canal).
 - Repositorio: `https://github.com/asideloko/FLiP-by-SecOpsMX`
 

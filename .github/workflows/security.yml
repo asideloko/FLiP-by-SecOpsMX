@@ -39,7 +39,14 @@ jobs:
 
       - name: Audit dependencies
         working-directory: web
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
+
+      - name: Validate release metadata
+        run: npm run check:release --prefix web
+
+      - name: Run automated tests
+        working-directory: web
+        run: npm test
 
       - name: Build web application
         working-directory: web
@@ -84,9 +91,12 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Build Android debug APK
+      - name: Validate release metadata
+        run: node scripts/check-release-metadata.mjs
+
+      - name: Build Android debug APK and report resolved dependencies
         working-directory: android
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon clean assembleDebug
+          ./gradlew --no-daemon clean assembleDebug :app:dependencies --configuration debugRuntimeClasspath
